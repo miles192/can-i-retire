@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HorizonMC — Retirement Longevity & Monte Carlo Stress Forecaster</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Navigation Header -->
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-icon">MC</div>
+      <div class="brand-text">
+        <h1>HorizonMC Retirement Forecaster</h1>
+        <p>Monte Carlo Stress Engine • Historical Equities, Interest Rates, Property &amp; State Pension</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn" id="btn-open-data" title="View, Edit or Import Historical Market Data (1928–2025)">
+        <span>📊 Historical Data Manager (1928–2025)</span>
+      </button>
+      <button class="btn btn-primary" id="btn-reseed" title="Run a fresh Monte Carlo random seed">
+        <span>🎲 Resample Monte Carlo</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Responsive Dashboard -->
+  <main class="dashboard-container">
+    <!-- Left Sidebar: Retirement Parameters & Stress Controls -->
+    <aside class="controls-panel" aria-label="Simulation Parameters">
+      <!-- 1. Timeline & Ages -->
+      <div class="control-section">
+        <div class="section-header">
+          <span class="section-title">1. Age &amp; Horizon</span>
+        </div>
+        <div class="field-grid-3">
+          <div class="field-group">
+            <label class="field-label" for="input-current-age">Current Age</label>
+            <input type="number" id="input-current-age" value="58" min="20" max="90" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-retirement-age">Retire Age</label>
+            <input type="number" id="input-retirement-age" value="62" min="30" max="95" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-horizon-age">Plan To Age</label>
+            <input type="number" id="input-horizon-age" value="95" min="65" max="110" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Pension Pot & Desired Spending -->
+      <div class="control-section">
+        <div class="section-header">
+          <span class="section-title">2. Investments &amp; Spending</span>
+        </div>
+        <div class="field-grid">
+          <div class="field-group">
+            <label class="field-label" for="input-initial-pot">Current Pension Pot (£)</label>
+            <input type="number" id="input-initial-pot" value="550000" step="10000" min="0" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-annual-contrib">Pre-Retire Saving (£/yr)</label>
+            <input type="number" id="input-annual-contrib" value="18000" step="1000" min="0" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="input-desired-spend">
+            <span>Desired Annual Retirement Spend (£)</span>
+          </label>
+          <input type="number" id="input-desired-spend" value="38000" step="1000" min="5000" />
+        </div>
+        <div class="field-grid">
+          <div class="field-group">
+            <label class="field-label" for="input-stepdown-age">Later-Life Step-Down Age</label>
+            <input type="number" id="input-stepdown-age" value="80" min="65" max="100" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-stepdown-pct">
+              <span>Spend Reduction</span>
+              <span class="field-val" id="val-stepdown-pct">-15% at 80</span>
+            </label>
+            <input type="range" id="input-stepdown-pct" value="15" min="0" max="40" step="5" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Asset Allocation (Stocks, Interest/Bonds, Property) -->
+      <div class="control-section">
+        <div class="section-header">
+          <span class="section-title">3. Portfolio &amp; Property Mix</span>
+        </div>
+        <div class="alloc-bar" aria-hidden="true">
+          <div class="alloc-seg-eq" id="alloc-seg-eq" style="width: 60%"></div>
+          <div class="alloc-seg-bond" id="alloc-seg-bond" style="width: 25%"></div>
+          <div class="alloc-seg-prop" id="alloc-seg-prop" style="width: 15%"></div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="input-eq-pct">
+            <span><span class="dot dot-cyan"></span>Equities / Stock Market</span>
+            <span class="field-val" id="val-eq-pct">60%</span>
+          </label>
+          <input type="range" id="input-eq-pct" value="60" min="0" max="100" step="5" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="input-bond-pct">
+            <span><span class="dot dot-amber"></span>Cash / Interest / Gilts</span>
+            <span class="field-val" id="val-bond-pct">25%</span>
+          </label>
+          <input type="range" id="input-bond-pct" value="25" min="0" max="100" step="5" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="input-prop-pct">
+            <span><span class="dot dot-emerald"></span>Property / Real Estate</span>
+            <span class="field-val" id="val-prop-pct">15%</span>
+          </label>
+          <input type="range" id="input-prop-pct" value="15" min="0" max="100" step="5" />
+        </div>
+        <div class="field-grid" style="margin-top:8px;">
+          <div class="field-group">
+            <label class="field-label" for="input-prop-yield">Property Net Yield (%/yr)</label>
+            <input type="number" id="input-prop-yield" value="2.5" step="0.5" min="0" max="12" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-fee-pct">Annual Fund Fee (%)</label>
+            <input type="number" id="input-fee-pct" value="0.45" step="0.05" min="0" max="3" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. State Pension & Property Equity Release -->
+      <div class="control-section">
+        <div class="section-header">
+          <span class="section-title">4. State Pension &amp; Downsizing</span>
+        </div>
+        <div class="field-grid">
+          <div class="field-group">
+            <label class="field-label" for="input-sp-age">State Pension Age</label>
+            <input type="number" id="input-sp-age" value="67" min="60" max="75" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-sp-amount">State Pension (£/yr)</label>
+            <input type="number" id="input-sp-amount" value="11500" step="500" min="0" />
+          </div>
+        </div>
+        <label class="checkbox-row" for="input-triple-lock">
+          <input type="checkbox" id="input-triple-lock" checked />
+          <span>State Pension Triple-Lock Escalation (min 2.5% / CPI)</span>
+        </label>
+        <div class="field-grid" style="margin-top:10px;">
+          <div class="field-group">
+            <label class="field-label" for="input-downsize-age">Downsize / Lump Age</label>
+            <input type="number" id="input-downsize-age" value="75" min="55" max="95" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-downsize-amount">Equity Release (£)</label>
+            <input type="number" id="input-downsize-amount" value="0" step="25000" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Monte Carlo & Macro Stress Shifts -->
+      <div class="control-section">
+        <div class="section-header">
+          <span class="section-title">5. Simulation &amp; Stress Shifts</span>
+        </div>
+        <div class="field-grid">
+          <div class="field-group">
+            <label class="field-label" for="select-sim-method">Sampling Engine</label>
+            <select id="select-sim-method">
+              <option value="bootstrap_block">Historical Block Bootstrap</option>
+              <option value="parametric">Correlated Parametric MC</option>
+              <option value="bootstrap_single">IID Random Historical Year</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="select-sim-count">MC Iterations</label>
+            <select id="select-sim-count">
+              <option value="500">500 Runs</option>
+              <option value="1500" selected>1,500 Runs</option>
+              <option value="3000">3,000 Runs</option>
+              <option value="5000">5,000 Runs</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-group" style="margin-top:6px;">
+          <label class="field-label" for="input-drift-inflation">
+            <span>Custom Inflation Stress Shift</span>
+            <span class="field-val" id="val-drift-inflation">+0.0%</span>
+          </label>
+          <input type="range" id="input-drift-inflation" value="0" min="-2" max="5" step="0.5" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="input-drift-equity">
+            <span>Custom Equity Return Shift</span>
+            <span class="field-val" id="val-drift-equity">+0.0%</span>
+          </label>
+          <input type="range" id="input-drift-equity" value="0" min="-5" max="3" step="0.5" />
+        </div>
+        <label class="checkbox-row" for="input-real-terms">
+          <input type="checkbox" id="input-real-terms" checked />
+          <span>Display all projections in Real Terms (Today's Purchasing Power)</span>
+        </label>
+      </div>
+    </aside>
+
+    <!-- Right Column: KPIs, Stress Regime Selector, Interactive Charts, and Tables -->
+    <section class="analytics-column" aria-label="Forecast Results and Charts">
+      <!-- Top 5 KPI Cards -->
+      <div class="kpi-grid">
+        <div class="kpi-card status-good" id="kpi-success-card">
+          <span class="kpi-label">Success Probability</span>
+          <div class="kpi-value" id="kpi-success-val">--%</div>
+          <span class="kpi-sub" id="kpi-success-sub">--</span>
+        </div>
+        <div class="kpi-card status-good" id="kpi-median-card">
+          <span class="kpi-label">Median Pot Longevity</span>
+          <div class="kpi-value" id="kpi-median-val">Age --</div>
+          <span class="kpi-sub" id="kpi-median-sub">--</span>
+        </div>
+        <div class="kpi-card status-warn" id="kpi-p10-card">
+          <span class="kpi-label">10th Pct Stress Longevity</span>
+          <div class="kpi-value" id="kpi-p10-val">Age --</div>
+          <span class="kpi-sub" id="kpi-p10-sub">--</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Median Terminal Wealth</span>
+          <div class="kpi-value" id="kpi-terminal-val">£--</div>
+          <span class="kpi-sub" id="kpi-terminal-sub">--</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">90% Safe Annual Spend</span>
+          <div class="kpi-value" id="kpi-swr-val">£--</div>
+          <span class="kpi-sub" id="kpi-swr-sub">--</span>
+        </div>
+      </div>
+
+      <!-- Stress Regime Selector Bar -->
+      <div class="stress-bar">
+        <div>
+          <span style="font-size:0.78rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent-sky);font-weight:700;">Macro Stress Scenario Overlay</span>
+          <p id="stress-desc" style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+            Standard random block bootstrap or parametric sampling with no artificial early-retirement shock.
+          </p>
+        </div>
+        <div class="stress-pills" role="group" aria-label="Stress Scenario Presets">
+          <button class="stress-pill active" data-stress="baseline">Baseline Market</button>
+          <button class="stress-pill" data-stress="stagflation70s">🔥 1970s Stagflation</button>
+          <button class="stress-pill" data-stress="gfc2008">📉 2008 GFC + Low Rates</button>
+          <button class="stress-pill" data-stress="year1Crash">⚡ Year-1 Crash (-35%)</button>
+          <button class="stress-pill" data-stress="prolongedInflation">📈 +3% Inflation Regime</button>
+        </div>
+      </div>
+
+      <!-- Primary Interactive Multi-Tab Chart Card -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div class="chart-tabs" role="tablist">
+            <button class="chart-tab active" data-tab="fan" role="tab">📈 Monte Carlo Wealth Fan</button>
+            <button class="chart-tab" data-tab="survival" role="tab">🛡️ Solvency Survival &amp; Ruin</button>
+            <button class="chart-tab" data-tab="cashflow" role="tab">💷 Annual Income &amp; Drawdown</button>
+            <button class="chart-tab" data-tab="historical" role="tab">🏛️ Historical Backtest (1928–2025)</button>
+          </div>
+          <div class="chart-controls" id="chart-subcontrols"></div>
+        </div>
+
+        <div class="canvas-wrapper">
+          <canvas id="main-chart-canvas" aria-label="Retirement Forecast Interactive Graph"></canvas>
+          <div class="chart-tooltip" id="chart-tooltip"></div>
+        </div>
+
+        <div class="chart-legend" id="chart-legend"></div>
+      </div>
+
+      <!-- Bottom Secondary Tables: Historical Macro Statistics & Age-by-Age Solvency -->
+      <div class="secondary-grid">
+        <div class="info-card">
+          <h3>
+            <span>Historical Dataset Calibration (1928–2025)</span>
+            <span style="font-size:0.75rem;color:var(--text-muted);font-weight:500;">Annual Nominal %</span>
+          </h3>
+          <table class="stats-table">
+            <thead>
+              <tr>
+                <th>Asset / Macro Factor</th>
+                <th>Mean</th>
+                <th>Std Dev</th>
+                <th>Worst Yr</th>
+                <th>Best Yr</th>
+              </tr>
+            </thead>
+            <tbody id="macro-stats-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="info-card">
+          <h3>
+            <span>Longevity &amp; Balance Percentile Milestones</span>
+            <span style="font-size:0.75rem;color:var(--text-muted);font-weight:500;">Solvency &amp; Pot Distribution</span>
+          </h3>
+          <table class="stats-table">
+            <thead>
+              <tr>
+                <th>Age</th>
+                <th>Solvent %</th>
+                <th>10th Pct (Stress)</th>
+                <th>50th Pct (Median)</th>
+                <th>90th Pct (Upside)</th>
+              </tr>
+            </thead>
+            <tbody id="milestone-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal for Inspecting, Editing, or Uploading Custom Historical Data -->
+  <div class="modal-backdrop" id="data-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-title" style="font-size:1.05rem;">Historical Market &amp; Macroeconomic Dataset</h2>
+          <p style="font-size:0.78rem;color:var(--text-muted);">
+            Edit annual Equity Returns, Interest Rates, Property Growth, and CPI Inflation or import a custom CSV (`year,equity,interest,property,inflation`).
+          </p>
+        </div>
+        <button class="btn" id="btn-close-modal">✕ Close</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button class="btn" id="btn-add-hist-row">+ Add Year Row</button>
+            <button class="btn" id="btn-reset-hist-data">↺ Reset to Default (1928–2025)</button>
+            <label class="btn" style="cursor:pointer;">
+              <span>📂 Import CSV</span>
+              <input type="file" id="csv-file-input" accept=".csv,.txt" style="display:none;" />
+            </label>
+          </div>
+          <button class="btn btn-primary" id="btn-save-hist-data">✓ Apply Dataset &amp; Recalculate</button>
+        </div>
+
+        <div class="data-scroll">
+          <table class="stats-table">
+            <thead>
+              <tr>
+                <th>Year</th>
+                <th>Equity Return (%)</th>
+                <th>Interest / Bond Yield (%)</th>
+                <th>Property Growth (%)</th>
+                <th>CPI Inflation (%)</th>
+              </tr>
+            </thead>
+            <tbody id="modal-data-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="historical-data.js"></script>
+  <script src="simulation.js"></script>
+  <script src="charts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

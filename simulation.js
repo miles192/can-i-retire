@@ -1,30 +1,81 @@
-// Retirement Monte Carlo & Historical Cohort Simulation Engine
+// Retirement Monte Carlo & Multi-Asset Historical Cohort Simulation Engine
 
 class RetirementSimulator {
   constructor(historicalData) {
+    this.assetKeys = [
+      'usEquity',
+      'ukEquity',
+      'globalEquity',
+      'gilts',
+      'ukInterest',
+      'ukHousing',
+      'gold',
+      'silver',
+      'platinum',
+      'crypto',
+      'inflation'
+    ];
     this.setHistoricalData(historicalData || window.HISTORICAL_DATA_DEFAULT);
+  }
+
+  normalizeRow(d) {
+    const legacyEq = Number.isFinite(Number(d.equity)) ? Number(d.equity) : 8.0;
+    const legacyInt = Number.isFinite(Number(d.interest)) ? Number(d.interest) : 4.0;
+    const legacyProp = Number.isFinite(Number(d.property)) ? Number(d.property) : 4.5;
+    const numOr = (val, fallback) => {
+      const n = Number(val);
+      return Number.isFinite(n) ? n : fallback;
+    };
+
+    const usEquity = numOr(d.usEquity, legacyEq);
+    const ukEquity = numOr(d.ukEquity, legacyEq * 0.9);
+    const globalEquity = numOr(d.globalEquity, (usEquity + ukEquity) * 0.5);
+    const gilts = numOr(d.gilts, legacyInt);
+    const ukInterest = numOr(d.ukInterest, legacyInt);
+    const ukHousing = numOr(d.ukHousing, legacyProp);
+    const gold = numOr(d.gold, 5.0);
+    const silver = numOr(d.silver, 5.5);
+    const platinum = numOr(d.platinum, 4.5);
+    const crypto = numOr(d.crypto, usEquity * 1.8);
+    const inflation = numOr(d.inflation, 2.5);
+
+    return {
+      year: Math.round(numOr(d.year, 2000)),
+      usEquity,
+      ukEquity,
+      globalEquity,
+      gilts,
+      ukInterest,
+      ukHousing,
+      gold,
+      silver,
+      platinum,
+      crypto,
+      inflation,
+      // Legacy aliases for backward compatibility
+      equity: globalEquity,
+      interest: ukInterest,
+      property: ukHousing
+    };
   }
 
   setHistoricalData(data) {
     this.data = Array.isArray(data) && data.length >= 5
-      ? data.map(d => ({
-          year: Number(d.year),
-          equity: Number(d.equity),
-          interest: Number(d.interest),
-          property: Number(d.property),
-          inflation: Number(d.inflation)
-        })).sort((a, b) => a.year - b.year)
-      : [...window.HISTORICAL_DATA_DEFAULT];
+      ? data.map(d => this.normalizeRow(d)).sort((a, b) => a.year - b.year)
+      : window.HISTORICAL_DATA_DEFAULT.map(d => this.normalizeRow(d));
     this.stats = this.computeStats(this.data);
   }
 
   computeStats(data) {
-    const keys = ['equity', 'interest', 'property', 'inflation'];
+    const keys = this.assetKeys;
+    const kLen = keys.length;
     const n = data.length;
     const means = {};
     const stds = {};
     const mins = {};
     const maxs = {};
+    const minYears = {};
+    const maxYears = {};
 
     keys.forEach(k => {
       const vals = data.map(d => d[k]);
@@ -32,16 +83,33 @@ class RetirementSimulator {
       const variance = vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / Math.max(1, n - 1);
       means[k] = mean;
       stds[k] = Math.sqrt(variance);
-      mins[k] = Math.min(...vals);
-      maxs[k] = Math.max(...vals);
+
+      let minV = Infinity;
+      let maxV = -Infinity;
+      let minY = data[0]?.year || 1928;
+      let maxY = data[0]?.year || 1928;
+      data.forEach(d => {
+        if (d[k] < minV) {
+          minV = d[k];
+          minY = d.year;
+        }
+        if (d[k] > maxV) {
+          maxV = d[k];
+          maxY = d.year;
+        }
+      });
+      mins[k] = minV;
+      maxs[k] = maxV;
+      minYears[k] = minY;
+      maxYears[k] = maxY;
     });
 
-    // 4x4 covariance & correlation matrix
-    const cov = Array.from({ length: 4 }, () => Array(4).fill(0));
-    const corr = Array.from({ length: 4 }, () => Array(4).fill(0));
+    // Multi-asset covariance & correlation matrix
+    const cov = Array.from({ length: kLen }, () => Array(kLen).fill(0));
+    const corr = Array.from({ length: kLen }, () => Array(kLen).fill(0));
 
-    for (let i = 0; i < 4; i++) {
-      for (let j = 0; j < 4; j++) {
+    for (let i = 0; i < kLen; i++) {
+      for (let j = 0; j < kLen; j++) {
         let sum = 0;
         for (let r = 0; r < n; r++) {
           sum += (data[r][keys[i]] - means[keys[i]]) * (data[r][keys[j]] - means[keys[j]]);
@@ -53,23 +121,80 @@ class RetirementSimulator {
     }
 
     // Cholesky decomposition of covariance matrix (with small ridge for numerical stability)
-    const L = Array.from({ length: 4 }, () => Array(4).fill(0));
-    for (let i = 0; i < 4; i++) {
+    const L = Array.from({ length: kLen }, () => Array(kLen).fill(0));
+    for (let i = 0; i < kLen; i++) {
       for (let j = 0; j <= i; j++) {
         let sum = cov[i][j];
-        if (i === j) sum += 1e-6;
+        if (i === j) sum += 1e-4;
         for (let k = 0; k < j; k++) {
           sum -= L[i][k] * L[j][k];
         }
         if (i === j) {
-          L[i][j] = Math.sqrt(Math.max(sum, 1e-6));
+          L[i][j] = Math.sqrt(Math.max(sum, 1e-5));
         } else {
           L[i][j] = sum / L[j][j];
         }
       }
     }
 
-    return { keys, n, means, stds, mins, maxs, cov, corr, cholesky: L };
+    return { keys, n, means, stds, mins, maxs, minYears, maxYears, cov, corr, cholesky: L };
+  }
+
+  // Compute historical series statistics for user's blended regional equities, commodities, and total portfolio
+  computeBlendedSeriesStats(params) {
+    const n = this.data.length;
+    const wUs = (params.usEquityWeightPct ?? 50) / 100;
+    const wUk = (params.ukEquityWeightPct ?? 25) / 100;
+    const wGl = (params.globalEquityWeightPct ?? 25) / 100;
+
+    const wAu = (params.goldWeightPct ?? 60) / 100;
+    const wAg = (params.silverWeightPct ?? 25) / 100;
+    const wPt = (params.platinumWeightPct ?? 15) / 100;
+
+    const wStocks = (params.equityAllocationPct ?? 55) / 100;
+    const wGilts = (params.giltsAllocationPct ?? 15) / 100;
+    const wCash = (params.cashAllocationPct ?? 5) / 100;
+    const wHousing = (params.propertyAllocationPct ?? 15) / 100;
+    const wComm = (params.commoditiesAllocationPct ?? 8) / 100;
+    const wCrypto = (params.cryptoAllocationPct ?? 2) / 100;
+    const propYield = params.propertyYieldPct || 0;
+
+    const eqSeries = [];
+    const commSeries = [];
+    const portSeries = [];
+
+    this.data.forEach(d => {
+      const eq = wUs * d.usEquity + wUk * d.ukEquity + wGl * d.globalEquity;
+      const comm = wAu * d.gold + wAg * d.silver + wPt * d.platinum;
+      const port =
+        wStocks * eq +
+        wGilts * d.gilts +
+        wCash * d.ukInterest +
+        wHousing * (d.ukHousing + propYield) +
+        wComm * comm +
+        wCrypto * d.crypto;
+
+      eqSeries.push(eq);
+      commSeries.push(comm);
+      portSeries.push(port);
+    });
+
+    const calc = (arr) => {
+      const mean = arr.reduce((a, b) => a + b, 0) / Math.max(1, n);
+      const variance = arr.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / Math.max(1, n - 1);
+      return {
+        mean,
+        std: Math.sqrt(variance),
+        min: Math.min(...arr),
+        max: Math.max(...arr)
+      };
+    };
+
+    return {
+      blendedEquity: calc(eqSeries),
+      blendedCommodities: calc(commSeries),
+      blendedPortfolio: calc(portSeries)
+    };
   }
 
   // Fast deterministic-able Mulberry32 PRNG
@@ -96,41 +221,58 @@ class RetirementSimulator {
     const scenario = window.STRESS_SCENARIOS[stressId] || window.STRESS_SCENARIOS.baseline;
     const path = [];
     const n = this.data.length;
+    const eqDelta = customDrift.equityDelta || 0;
+    const intDelta = customDrift.interestDelta || 0;
+    const propDelta = customDrift.propertyDelta || 0;
+    const infDelta = customDrift.inflationDelta || 0;
 
     if (method === 'parametric') {
-      const { means, cholesky } = this.stats;
+      const { keys, means, cholesky } = this.stats;
+      const kLen = keys.length;
       const mVec = [
-        means.equity + (customDrift.equityDelta || 0),
-        means.interest + (customDrift.interestDelta || 0),
-        means.property + (customDrift.propertyDelta || 0),
-        means.inflation + (customDrift.inflationDelta || 0)
+        means.usEquity + eqDelta,
+        means.ukEquity + eqDelta,
+        means.globalEquity + eqDelta,
+        means.gilts + intDelta,
+        means.ukInterest + intDelta,
+        means.ukHousing + propDelta,
+        means.gold,
+        means.silver,
+        means.platinum,
+        means.crypto + eqDelta,
+        means.inflation + infDelta
       ];
 
+      const clampBounds = {
+        usEquity: [-70, 95],
+        ukEquity: [-70, 140],
+        globalEquity: [-70, 95],
+        gilts: [-35, 55],
+        ukInterest: [-1, 22],
+        ukHousing: [-35, 45],
+        gold: [-45, 130],
+        silver: [-65, 180],
+        platinum: [-55, 110],
+        crypto: [-85, 180],
+        inflation: [-10, 30]
+      };
+
       for (let y = 0; y < yearsCount; y++) {
-        const z = [
-          this.sampleNormal(rng),
-          this.sampleNormal(rng),
-          this.sampleNormal(rng),
-          this.sampleNormal(rng)
-        ];
-        const raw = [0, 0, 0, 0];
-        for (let i = 0; i < 4; i++) {
+        const z = Array.from({ length: kLen }, () => this.sampleNormal(rng));
+        const sample = {};
+        for (let i = 0; i < kLen; i++) {
           let s = mVec[i];
           for (let j = 0; j <= i; j++) {
             s += cholesky[i][j] * z[j];
           }
-          raw[i] = s;
+          const key = keys[i];
+          const [lo, hi] = clampBounds[key];
+          sample[key] = Math.max(lo, Math.min(hi, s));
         }
-        const sample = {
-          equity: Math.max(-75, Math.min(95, raw[0])),
-          interest: Math.max(-1, Math.min(22, raw[1])),
-          property: Math.max(-35, Math.min(45, raw[2])),
-          inflation: Math.max(-12, Math.min(28, raw[3]))
-        };
         path.push(scenario.applyShock(y, sample));
       }
     } else {
-      // Block Bootstrap (3-to-5 year blocks preserve macro regime autocorrelation)
+      // Block Bootstrap (3-year blocks preserve multi-year macro regime autocorrelation)
       const blockSize = method === 'bootstrap_single' ? 1 : 3;
       let y = 0;
       while (y < yearsCount) {
@@ -138,10 +280,17 @@ class RetirementSimulator {
         for (let b = 0; b < blockSize && y < yearsCount; b++) {
           const d = this.data[(startIdx + b) % n];
           const sample = {
-            equity: d.equity + (customDrift.equityDelta || 0),
-            interest: d.interest + (customDrift.interestDelta || 0),
-            property: d.property + (customDrift.propertyDelta || 0),
-            inflation: d.inflation + (customDrift.inflationDelta || 0)
+            usEquity: d.usEquity + eqDelta,
+            ukEquity: d.ukEquity + eqDelta,
+            globalEquity: d.globalEquity + eqDelta,
+            gilts: d.gilts + intDelta,
+            ukInterest: d.ukInterest + intDelta,
+            ukHousing: d.ukHousing + propDelta,
+            gold: d.gold,
+            silver: d.silver,
+            platinum: d.platinum,
+            crypto: d.crypto + eqDelta,
+            inflation: d.inflation + infDelta
           };
           path.push(scenario.applyShock(y, sample));
           y++;
@@ -150,6 +299,53 @@ class RetirementSimulator {
     }
 
     return path;
+  }
+
+  // Compute blended portfolio return for a single year's macro sample
+  computeAnnualPortfolioReturn(params, macro) {
+    // 1. Regional share breakdown (% of Stocks)
+    const wUsEq = (params.usEquityWeightPct ?? 50) / 100;
+    const wUkEq = (params.ukEquityWeightPct ?? 25) / 100;
+    const wGlobalEq = (params.globalEquityWeightPct ?? 25) / 100;
+    const blendedEquityPct =
+      wUsEq * macro.usEquity +
+      wUkEq * macro.ukEquity +
+      wGlobalEq * macro.globalEquity;
+
+    // 2. Precious metal commodities breakdown (% of Commodities)
+    const wGold = (params.goldWeightPct ?? 60) / 100;
+    const wSilver = (params.silverWeightPct ?? 25) / 100;
+    const wPlatinum = (params.platinumWeightPct ?? 15) / 100;
+    const blendedCommodityPct =
+      wGold * macro.gold +
+      wSilver * macro.silver +
+      wPlatinum * macro.platinum;
+
+    // 3. Top-level asset class weights (% of total portfolio)
+    const wStocks = (params.equityAllocationPct ?? 55) / 100;
+    const wGilts = (params.giltsAllocationPct ?? 15) / 100;
+    const wCash = (params.cashAllocationPct ?? 5) / 100;
+    const wHousing = (params.propertyAllocationPct ?? 15) / 100;
+    const wCommodities = (params.commoditiesAllocationPct ?? 8) / 100;
+    const wCrypto = (params.cryptoAllocationPct ?? 2) / 100;
+
+    const housingTotalPct = macro.ukHousing + (params.propertyYieldPct || 0);
+
+    const grossPct =
+      wStocks * blendedEquityPct +
+      wGilts * macro.gilts +
+      wCash * macro.ukInterest +
+      wHousing * housingTotalPct +
+      wCommodities * blendedCommodityPct +
+      wCrypto * macro.crypto;
+
+    const netPct = grossPct - (params.annualFeePct || 0);
+    return {
+      grossReturn: grossPct / 100,
+      netReturn: netPct / 100,
+      blendedEquityPct,
+      blendedCommodityPct
+    };
   }
 
   // Simulate a single lifetime trajectory given a macro path
@@ -167,20 +363,14 @@ class RetirementSimulator {
       statePensionAmount,
       tripleLock,
       propertyAllocationPct,
-      equityAllocationPct,
-      cashBondAllocationPct,
       propertyYieldPct,
       downsizeAge,
       downsizeEquityRelease,
-      annualFeePct,
       adjustForInflation // view output in real (today's) terms vs nominal
     } = params;
 
     const totalYears = Math.max(1, horizonAge - currentAge);
-    const wEq = equityAllocationPct / 100;
-    const wBond = cashBondAllocationPct / 100;
-    const wProp = propertyAllocationPct / 100;
-    const feeRate = (annualFeePct || 0) / 100;
+    const wProp = (propertyAllocationPct || 0) / 100;
 
     let nominalPot = initialPot;
     let cumulativeInflationFactor = 1.0;
@@ -190,12 +380,12 @@ class RetirementSimulator {
     let depletionAge = null;
 
     const yearlyRecords = [];
-    // Record initial state at index 0 (currentAge)
     yearlyRecords.push({
       age: currentAge,
       yearOffset: 0,
       potReal: initialPot,
       potNominal: initialPot,
+      potDisplay: initialPot,
       spendReal: 0,
       statePensionReal: 0,
       propertyIncomeReal: 0,
@@ -208,17 +398,16 @@ class RetirementSimulator {
     for (let y = 0; y < totalYears; y++) {
       const age = currentAge + y + 1;
       const isRetired = age > retirementAge;
-      const retirementYearIdx = isRetired ? (age - retirementAge - 1) : -1;
 
       const macro = macroPath[y];
       const infRate = macro.inflation / 100;
       cumulativeInflationFactor *= (1 + infRate);
 
-      // Update nominal cashflow targets with inflation
+      // Update nominal cashflow targets with UK CPI inflation
       nominalDesiredSpend *= (1 + infRate);
       nominalContribution *= (1 + infRate);
 
-      // State pension triple-lock: max(inflation, 2.5%, avg earnings proxy ~3.2%) or pure CPI
+      // State pension triple-lock: max(inflation, 2.5%) or pure CPI
       if (tripleLock) {
         const tripleLockBump = Math.max(infRate, 0.025);
         nominalStatePension *= (1 + tripleLockBump);
@@ -226,14 +415,7 @@ class RetirementSimulator {
         nominalStatePension *= (1 + infRate);
       }
 
-      // Blended portfolio nominal return
-      // Property component earns capital growth + net rental/imputed yield
-      const propTotalReturn = (macro.property + (propertyYieldPct || 0)) / 100;
-      const eqReturn = macro.equity / 100;
-      const bondReturn = macro.interest / 100;
-
-      const grossPortfolioReturn = (wEq * eqReturn) + (wBond * bondReturn) + (wProp * propTotalReturn);
-      const netPortfolioReturn = grossPortfolioReturn - feeRate;
+      const { netReturn: netPortfolioReturn } = this.computeAnnualPortfolioReturn(params, macro);
 
       let yearSpendNominal = 0;
       let yearStatePensionNominal = 0;
@@ -264,7 +446,7 @@ class RetirementSimulator {
 
         const netNeededFromPot = Math.max(0, yearSpendNominal - yearStatePensionNominal);
 
-        // Withdraw at start/mid-year, then compound remaining balance
+        // Withdraw at mid-year, then compound remaining balance
         const startAfterWithdrawal = nominalPot - netNeededFromPot * 0.5;
         const growthBase = Math.max(0, startAfterWithdrawal);
         const investmentGain = growthBase * netPortfolioReturn;
@@ -323,7 +505,6 @@ class RetirementSimulator {
     const depletionAges = [];
 
     for (let i = 0; i < numRuns; i++) {
-      // Build macro path; apply stress scenario specifically starting at retirement
       const preRetireYears = Math.max(0, params.retirementAge - params.currentAge);
       const retireYears = Math.max(1, params.horizonAge - Math.max(params.currentAge, params.retirementAge));
 
@@ -343,7 +524,6 @@ class RetirementSimulator {
       }
     }
 
-    // Calculate age-by-age percentiles & survival rate
     const ages = [];
     const percentiles = {
       p5: [],
@@ -378,7 +558,6 @@ class RetirementSimulator {
       percentiles.p95.push(getPct(95));
     }
 
-    // Sort all paths by terminal wealth & depletion age to pick representative paths
     const sortedByOutcome = [...paths].sort((a, b) => {
       if (a.survived && b.survived) return a.terminalPotDisplay - b.terminalPotDisplay;
       if (a.survived) return 1;
@@ -390,18 +569,15 @@ class RetirementSimulator {
     const medianPath = sortedByOutcome[Math.floor(numRuns * 0.50)];
     const p90Path = sortedByOutcome[Math.floor(numRuns * 0.90)];
 
-    // Pick 25 random sample paths for spaghetti visualization
     const sampleTrajectories = [];
     const step = Math.max(1, Math.floor(numRuns / 25));
     for (let i = 0; i < numRuns && sampleTrajectories.length < 25; i += step) {
       sampleTrajectories.push(paths[i].records.map(r => r.potDisplay ?? r.potReal));
     }
 
-    // Historical Cohort Backtest (test starting retirement in each historical year)
     const historicalCohorts = this.runHistoricalCohorts(params);
-
-    // Estimate Safe Withdrawal Rate (annual spend at 90% success probability)
     const swrInfo = this.estimateSafeWithdrawalRate(params);
+    const blendedStats = this.computeBlendedSeriesStats(params);
 
     return {
       numRuns,
@@ -422,7 +598,8 @@ class RetirementSimulator {
       p90Path,
       sampleTrajectories,
       historicalCohorts,
-      swrInfo
+      swrInfo,
+      blendedStats
     };
   }
 
@@ -436,12 +613,7 @@ class RetirementSimulator {
       const macroPath = [];
       for (let y = 0; y < totalYears; y++) {
         const d = this.data[(startIdx + y) % n];
-        macroPath.push({
-          equity: d.equity,
-          interest: d.interest,
-          property: d.property,
-          inflation: d.inflation
-        });
+        macroPath.push({ ...d });
       }
       const sim = this.simulateSinglePath(params, macroPath);
       cohorts.push({
@@ -453,7 +625,6 @@ class RetirementSimulator {
       });
     }
 
-    // Find worst and best historical cohorts
     const sorted = [...cohorts].sort((a, b) => {
       if (a.survived && b.survived) return a.terminalPot - b.terminalPot;
       if (a.survived) return 1;
@@ -472,9 +643,7 @@ class RetirementSimulator {
   }
 
   estimateSafeWithdrawalRate(params) {
-    // Quick binary search over desiredSpend using 200 deterministic paths for fast SWR estimation
     const testRuns = 200;
-    const totalYears = Math.max(1, params.horizonAge - params.currentAge);
     const rng = this.createRng(99991);
     const preRetireYears = Math.max(0, params.retirementAge - params.currentAge);
     const retireYears = Math.max(1, params.horizonAge - Math.max(params.currentAge, params.retirementAge));

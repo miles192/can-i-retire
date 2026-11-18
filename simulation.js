@@ -103,6 +103,13 @@ class RetirementSimulator {
       this.validRowsByKey[k] = this.data.filter(d => d[k] !== null && d[k] !== undefined && Number.isFinite(d[k]));
     });
     this.validCryptoRows = this.validRowsByKey.crypto || [];
+    // Synchronized multi-asset overlap subsets for Block Bootstrap fallback
+    this.post1972Rows = this.data.filter(
+      d => d.ukEquity !== null && d.globalEquity !== null && d.ukHousing !== null && d.silver !== null && d.platinum !== null
+    );
+    this.modernRows = this.data.filter(
+      d => d.gilts !== null && d.crypto !== null && d.ukEquity !== null && d.globalEquity !== null
+    );
     this.stats = this.computeStats(this.data);
   }
 
@@ -111,6 +118,9 @@ class RetirementSimulator {
     const kLen = keys.length;
     const n = data.length;
     const means = {};
+    const geoMeans = {};
+    const logMeans = {};
+    const logStds = {};
     const stds = {};
     const mins = {};
     const maxs = {};
@@ -120,12 +130,17 @@ class RetirementSimulator {
     const firstYears = {};
     const lastYears = {};
 
+    const toLogRet = (pctVal) => Math.log(Math.max(0.05, 1 + (pctVal / 100)));
+
     keys.forEach(k => {
       const validRows = data.filter(d => d[k] !== null && d[k] !== undefined && Number.isFinite(d[k]));
       validCounts[k] = validRows.length;
 
       if (validRows.length === 0) {
         means[k] = 0;
+        geoMeans[k] = 0;
+        logMeans[k] = 0;
+        logStds[k] = 0;
         stds[k] = 0;
         mins[k] = 0;
         maxs[k] = 0;
@@ -145,6 +160,14 @@ class RetirementSimulator {
       const variance = vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / Math.max(1, vn - 1);
       means[k] = mean;
       stds[k] = Math.sqrt(variance);
+
+      // Geometric mean (CAGR) and log-return distribution parameters
+      const logVals = vals.map(toLogRet);
+      const lMean = logVals.reduce((a, b) => a + b, 0) / vn;
+      const lVar = logVals.reduce((a, b) => a + Math.pow(b - lMean, 2), 0) / Math.max(1, vn - 1);
+      logMeans[k] = lMean;
+      logStds[k] = Math.sqrt(lVar);
+      geoMeans[k] = (Math.exp(lMean) - 1) * 100;
 
       let minV = Infinity;
       let maxV = -Infinity;
@@ -166,8 +189,9 @@ class RetirementSimulator {
       maxYears[k] = maxY;
     });
 
-    // Multi-asset pairwise correlation & covariance matrix over overlapping non-null years
+    // Multi-asset pairwise correlation, simple covariance, and log-return covariance over overlapping non-null years
     const cov = Array.from({ length: kLen }, () => Array(kLen).fill(0));
+    const logCov = Array.from({ length: kLen }, () => Array(kLen).fill(0));
     const corr = Array.from({ length: kLen }, () => Array(kLen).fill(0));
 
     for (let i = 0; i < kLen; i++) {
@@ -177,6 +201,7 @@ class RetirementSimulator {
         if (i === j) {
           corr[i][j] = 1.0;
           cov[i][j] = stds[ki] * stds[ki];
+          logCov[i][j] = logStds[ki] * logStds[ki];
           continue;
         }
         const pairs = data.filter(
@@ -186,6 +211,7 @@ class RetirementSimulator {
         if (pairs.length < 3 || stds[ki] === 0 || stds[kj] === 0) {
           corr[i][j] = 0;
           cov[i][j] = 0;
+          logCov[i][j] = 0;
         } else {
           const mi = pairs.reduce((a, d) => a + d[ki], 0) / pairs.length;
           const mj = pairs.reduce((a, d) => a + d[kj], 0) / pairs.length;
@@ -204,31 +230,41 @@ class RetirementSimulator {
           const shrink = pairs.length < n ? 0.75 : 0.99;
           corr[i][j] = Math.max(-0.95, Math.min(0.95, rawCorr * shrink));
           cov[i][j] = corr[i][j] * stds[ki] * stds[kj];
+          logCov[i][j] = corr[i][j] * logStds[ki] * logStds[kj];
         }
       }
     }
 
-    // Cholesky decomposition of covariance matrix (with ridge fallback for numerical stability)
-    const L = Array.from({ length: kLen }, () => Array(kLen).fill(0));
-    for (let i = 0; i < kLen; i++) {
-      for (let j = 0; j <= i; j++) {
-        let sum = cov[i][j];
-        if (i === j) sum += 1e-3;
-        for (let k = 0; k < j; k++) {
-          sum -= L[i][k] * L[j][k];
-        }
-        if (i === j) {
-          L[i][j] = Math.sqrt(Math.max(sum, Math.pow(stds[keys[i]] * 0.25, 2), 1e-4));
-        } else {
-          L[i][j] = L[j][j] > 0 ? (sum / L[j][j]) : 0;
+    // Cholesky decomposition helper (with ridge fallback for numerical stability)
+    const buildCholesky = (matrix, scaleVec, minFloor) => {
+      const matL = Array.from({ length: kLen }, () => Array(kLen).fill(0));
+      for (let i = 0; i < kLen; i++) {
+        for (let j = 0; j <= i; j++) {
+          let sum = matrix[i][j];
+          if (i === j) sum += minFloor;
+          for (let k = 0; k < j; k++) {
+            sum -= matL[i][k] * matL[j][k];
+          }
+          if (i === j) {
+            matL[i][j] = Math.sqrt(Math.max(sum, Math.pow(scaleVec[keys[i]] * 0.25, 2), minFloor));
+          } else {
+            matL[i][j] = matL[j][j] > 0 ? (sum / matL[j][j]) : 0;
+          }
         }
       }
-    }
+      return matL;
+    };
+
+    const L = buildCholesky(cov, stds, 1e-4);
+    const logL = buildCholesky(logCov, logStds, 1e-6);
 
     return {
       keys,
       n,
       means,
+      geoMeans,
+      logMeans,
+      logStds,
       stds,
       mins,
       maxs,
@@ -239,7 +275,8 @@ class RetirementSimulator {
       lastYears,
       cov,
       corr,
-      cholesky: L
+      cholesky: L,
+      logCholesky: logL
     };
   }
 
@@ -264,11 +301,13 @@ class RetirementSimulator {
 
     const calc = (arr) => {
       const len = arr.length;
-      if (len === 0) return { mean: 0, std: 0, min: 0, max: 0 };
+      if (len === 0) return { mean: 0, geoMean: 0, std: 0, min: 0, max: 0 };
       const mean = arr.reduce((a, b) => a + b, 0) / len;
       const variance = arr.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / Math.max(1, len - 1);
+      const logMean = arr.reduce((a, b) => a + Math.log(Math.max(0.05, 1 + b / 100)), 0) / len;
       return {
         mean,
+        geoMean: (Math.exp(logMean) - 1) * 100,
         std: Math.sqrt(variance),
         min: Math.min(...arr),
         max: Math.max(...arr)
@@ -301,7 +340,7 @@ class RetirementSimulator {
     return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
   }
 
-  // Sample a sequence of years using Block Bootstrap or Parametric Correlated Normal
+  // Sample a sequence of years using Block Bootstrap or Parametric Correlated Log-Normal
   generateMacroPath(yearsCount, method, stressId, rng, customDrift = {}) {
     const scenario = window.STRESS_SCENARIOS[stressId] || window.STRESS_SCENARIOS.baseline;
     const path = [];
@@ -312,85 +351,106 @@ class RetirementSimulator {
     const infDelta = customDrift.inflationDelta || 0;
 
     if (method === 'parametric') {
-      const { keys, means, cholesky } = this.stats;
+      const { keys, logMeans, logCholesky } = this.stats;
       const kLen = keys.length;
-      const mVec = [
-        means.usEquity + eqDelta,
-        means.ukEquity + eqDelta,
-        means.globalEquity + eqDelta,
-        means.gilts + intDelta,
-        means.ukInterest + intDelta,
-        means.ukHousing + propDelta,
-        means.gold,
-        means.silver,
-        means.platinum,
-        means.crypto + eqDelta,
-        means.inflation + infDelta
-      ];
+
+      // Use correlated log-returns for compounding assets (capturing volatility drag: mu_log = mu - 0.5*sigma^2)
+      const driftByKey = {
+        usEquity: eqDelta,
+        ukEquity: eqDelta,
+        globalEquity: eqDelta,
+        gilts: intDelta,
+        ukInterest: intDelta,
+        ukHousing: propDelta,
+        gold: 0,
+        silver: 0,
+        platinum: 0,
+        crypto: eqDelta,
+        inflation: infDelta
+      };
 
       const clampBounds = {
         usEquity: [-70, 95],
         ukEquity: [-70, 140],
         globalEquity: [-70, 95],
         gilts: [-35, 55],
-        ukInterest: [-1, 22],
+        ukInterest: [0, 22],
         ukHousing: [-35, 45],
         gold: [-45, 130],
         silver: [-65, 180],
         platinum: [-55, 110],
         crypto: [-85, 250],
-        inflation: [-10, 30]
+        inflation: [-6, 30]
       };
 
       for (let y = 0; y < yearsCount; y++) {
         const z = Array.from({ length: kLen }, () => this.sampleNormal(rng));
         const sample = {};
         for (let i = 0; i < kLen; i++) {
-          let s = mVec[i];
-          for (let j = 0; j <= i; j++) {
-            s += cholesky[i][j] * z[j];
-          }
           const key = keys[i];
+          // Cap crypto structural log-mean at 0.20 (~22% geometric drift before volatility shocks) so 2011/2013 early adoption outliers do not pin parametric paths at +250%
+          const baseLogMean = key === 'crypto' ? Math.min(logMeans[key], 0.20) : logMeans[key];
+          let logSample = baseLogMean;
+          for (let j = 0; j <= i; j++) {
+            logSample += logCholesky[i][j] * z[j];
+          }
+          const rawPct = (Math.exp(logSample) - 1) * 100 + (driftByKey[key] || 0);
           const [lo, hi] = clampBounds[key];
-          sample[key] = Math.max(lo, Math.min(hi, s));
+          sample[key] = Math.max(lo, Math.min(hi, rawPct));
         }
         path.push(scenario.applyShock(y, sample));
       }
     } else {
-      // Block Bootstrap (3-year blocks preserve multi-year macro regime autocorrelation)
+      // Block Bootstrap (3-year contiguous blocks preserve multi-year macro regime autocorrelation without wrapping 2025 -> 1928)
       const blockSize = method === 'bootstrap_single' ? 1 : 3;
-      const resolveSeriesVal = (d, key, fallbackIdx, b) => {
-        const direct = d[key];
-        if (direct !== null && direct !== undefined && Number.isFinite(direct)) {
-          return direct;
-        }
-        const vRows = this.validRowsByKey?.[key];
-        if (vRows && vRows.length > 0) {
-          return vRows[(fallbackIdx + b) % vRows.length][key];
-        }
-        return this.stats?.means?.[key] || 0;
-      };
+      const maxStart = Math.max(1, n - blockSize + 1);
+
+      const p72 = this.post1972Rows && this.post1972Rows.length >= blockSize ? this.post1972Rows : this.data;
+      const max72Start = Math.max(1, p72.length - blockSize + 1);
+
+      const modRows = this.modernRows && this.modernRows.length >= blockSize ? this.modernRows : p72;
+      const maxModStart = Math.max(1, modRows.length - blockSize + 1);
+
+      const isValid = (v) => v !== null && v !== undefined && Number.isFinite(v);
 
       let y = 0;
       while (y < yearsCount) {
-        const startIdx = Math.floor(rng() * n);
-        // Independent block start index for any series that is null in the sampled historical year
-        const fallbackIdx = Math.floor(rng() * 100000);
+        const startIdx = Math.floor(rng() * maxStart);
+        // Synchronized fallback block start indices so any pre-benchmark null series in the block share the exact same fallback calendar year
+        const start72Idx = Math.floor(rng() * max72Start);
+        const startModIdx = Math.floor(rng() * maxModStart);
+
         for (let b = 0; b < blockSize && y < yearsCount; b++) {
-          const d = this.data[(startIdx + b) % n];
+          const d = this.data[Math.min(n - 1, startIdx + b)];
+          const d72 = p72[Math.min(p72.length - 1, start72Idx + b)];
+          const dMod = modRows[Math.min(modRows.length - 1, startModIdx + b)];
+
+          const pick = (key) => {
+            if (isValid(d[key])) return d[key];
+            if (isValid(d72[key])) return d72[key];
+            if (isValid(dMod[key])) return dMod[key];
+            const vRows = this.validRowsByKey?.[key];
+            if (vRows && vRows.length > 0) {
+              return vRows[Math.min(vRows.length - 1, (startModIdx + b) % vRows.length)][key];
+            }
+            return this.stats?.means?.[key] || 0;
+          };
+
+          // Cap extreme early-adoption Bitcoin bootstrap outliers (>300% in 2011/2013/2017) in future projections to avoid 5,286%/yr rebalancing distortion
+          const rawCrypto = Math.min(250, pick('crypto'));
 
           const sample = {
-            usEquity: resolveSeriesVal(d, 'usEquity', fallbackIdx, b) + eqDelta,
-            ukEquity: resolveSeriesVal(d, 'ukEquity', fallbackIdx, b) + eqDelta,
-            globalEquity: resolveSeriesVal(d, 'globalEquity', fallbackIdx, b) + eqDelta,
-            gilts: resolveSeriesVal(d, 'gilts', fallbackIdx, b) + intDelta,
-            ukInterest: resolveSeriesVal(d, 'ukInterest', fallbackIdx, b) + intDelta,
-            ukHousing: resolveSeriesVal(d, 'ukHousing', fallbackIdx, b) + propDelta,
-            gold: resolveSeriesVal(d, 'gold', fallbackIdx, b),
-            silver: resolveSeriesVal(d, 'silver', fallbackIdx, b),
-            platinum: resolveSeriesVal(d, 'platinum', fallbackIdx, b),
-            crypto: resolveSeriesVal(d, 'crypto', fallbackIdx, b) + eqDelta,
-            inflation: resolveSeriesVal(d, 'inflation', fallbackIdx, b) + infDelta
+            usEquity: pick('usEquity') + eqDelta,
+            ukEquity: pick('ukEquity') + eqDelta,
+            globalEquity: pick('globalEquity') + eqDelta,
+            gilts: pick('gilts') + intDelta,
+            ukInterest: Math.max(0, pick('ukInterest') + intDelta),
+            ukHousing: pick('ukHousing') + propDelta,
+            gold: pick('gold'),
+            silver: pick('silver'),
+            platinum: pick('platinum'),
+            crypto: rawCrypto + eqDelta,
+            inflation: pick('inflation') + infDelta
           };
           path.push(scenario.applyShock(y, sample));
           y++;
@@ -479,7 +539,7 @@ class RetirementSimulator {
   }
 
   // Simulate a single lifetime trajectory given a macro path
-  simulateSinglePath(params, macroPath) {
+  simulateSinglePath(params, macroPath, maxYearsOverride = null) {
     const {
       currentAge,
       retirementAge,
@@ -496,11 +556,17 @@ class RetirementSimulator {
       propertyYieldPct,
       downsizeAge,
       downsizeEquityRelease,
+      withdrawalTaxPct,
       adjustForInflation // view output in real (today's) terms vs nominal
     } = params;
 
-    const totalYears = Math.max(1, horizonAge - currentAge);
+    const fullHorizonYears = Math.max(1, horizonAge - currentAge);
+    const totalYears = maxYearsOverride !== null
+      ? Math.min(fullHorizonYears, Math.max(1, maxYearsOverride))
+      : fullHorizonYears;
     const wProp = (propertyAllocationPct || 0) / 100;
+    const taxRate = Math.min(0.55, Math.max(0, (Number(withdrawalTaxPct) || 0) / 100));
+    const effectiveStepDownAge = spendStepDownAge ? Math.max(retirementAge, spendStepDownAge) : null;
 
     let nominalPot = initialPot;
     let cumulativeInflationFactor = 1.0;
@@ -508,6 +574,7 @@ class RetirementSimulator {
     let nominalDesiredSpend = desiredSpend;
     let nominalContribution = annualContribution;
     let depletionAge = null;
+    let potAtRetirementReal = initialPot;
 
     const yearlyRecords = [];
     yearlyRecords.push({
@@ -520,6 +587,7 @@ class RetirementSimulator {
       statePensionReal: 0,
       propertyIncomeReal: 0,
       withdrawalReal: 0,
+      taxPaidReal: 0,
       shortfallReal: 0,
       portfolioReturnPct: 0,
       inflationPct: 0
@@ -537,12 +605,13 @@ class RetirementSimulator {
       nominalDesiredSpend *= (1 + infRate);
       nominalContribution *= (1 + infRate);
 
-      // State pension triple-lock: max(inflation, 2.5%) or pure CPI
+      // State pension uprating: Triple-Lock = max(inflation, 2.5%); CPI-linked = floored at 0% during deflation per UK statutory rules
       if (tripleLock) {
         const tripleLockBump = Math.max(infRate, 0.025);
         nominalStatePension *= (1 + tripleLockBump);
       } else {
-        nominalStatePension *= (1 + infRate);
+        const cpiUprate = Math.max(0, infRate);
+        nominalStatePension *= (1 + cpiUprate);
       }
 
       const { netReturn: netPortfolioReturn } = this.computeAnnualPortfolioReturn(params, macro);
@@ -551,6 +620,7 @@ class RetirementSimulator {
       let yearStatePensionNominal = 0;
       let yearLumpSumNominal = 0;
       let yearWithdrawalNominal = 0;
+      let yearTaxNominal = 0;
       let yearShortfallNominal = 0;
 
       // Check downsizing / lump sum event at specific age
@@ -559,13 +629,19 @@ class RetirementSimulator {
         nominalPot += yearLumpSumNominal;
       }
 
+      // Informational property rental yield component on start-of-year pot (already compounded inside housingTotalPct)
+      const propIncomeNominal = (nominalPot * wProp) * ((propertyYieldPct || 0) / 100);
+
       if (!isRetired) {
         // Accumulation phase
         nominalPot = nominalPot * (1 + netPortfolioReturn) + nominalContribution;
+        if (age === retirementAge) {
+          potAtRetirementReal = nominalPot / cumulativeInflationFactor;
+        }
       } else {
         // Retirement phase
         let stepFactor = 1.0;
-        if (spendStepDownAge && age >= spendStepDownAge) {
+        if (effectiveStepDownAge && age >= effectiveStepDownAge) {
           stepFactor = 1.0 - ((spendStepDownPct || 0) / 100);
         }
         yearSpendNominal = nominalDesiredSpend * stepFactor;
@@ -575,20 +651,25 @@ class RetirementSimulator {
         }
 
         const netNeededFromPot = Math.max(0, yearSpendNominal - yearStatePensionNominal);
+        const grossNeededFromPot = taxRate > 0 ? (netNeededFromPot / (1 - taxRate)) : netNeededFromPot;
 
         // Withdraw at mid-year, then compound remaining balance
-        const startAfterWithdrawal = nominalPot - netNeededFromPot * 0.5;
+        const startAfterWithdrawal = nominalPot - grossNeededFromPot * 0.5;
         const growthBase = Math.max(0, startAfterWithdrawal);
         const investmentGain = growthBase * netPortfolioReturn;
-        const endPot = nominalPot + investmentGain - netNeededFromPot;
+        const endPot = nominalPot + investmentGain - grossNeededFromPot;
 
         if (endPot >= 0) {
-          yearWithdrawalNominal = netNeededFromPot;
+          yearWithdrawalNominal = grossNeededFromPot;
+          yearTaxNominal = grossNeededFromPot - netNeededFromPot;
           nominalPot = endPot;
         } else {
           // Pot depleted during this year
-          yearWithdrawalNominal = Math.max(0, nominalPot + Math.max(0, investmentGain));
-          yearShortfallNominal = Math.max(0, netNeededFromPot - yearWithdrawalNominal);
+          const maxGrossAvailable = Math.max(0, nominalPot + Math.max(0, investmentGain));
+          yearWithdrawalNominal = maxGrossAvailable;
+          const netDeliveredFromPot = maxGrossAvailable * (1 - taxRate);
+          yearTaxNominal = maxGrossAvailable - netDeliveredFromPot;
+          yearShortfallNominal = Math.max(0, netNeededFromPot - netDeliveredFromPot);
           nominalPot = 0;
           if (depletionAge === null) {
             depletionAge = age;
@@ -597,7 +678,6 @@ class RetirementSimulator {
       }
 
       const deflator = adjustForInflation ? cumulativeInflationFactor : 1.0;
-      const propIncomeNominal = (nominalPot * wProp) * ((propertyYieldPct || 0) / 100);
 
       yearlyRecords.push({
         age,
@@ -610,6 +690,7 @@ class RetirementSimulator {
         propertyIncomeReal: propIncomeNominal / deflator,
         lumpSumReal: yearLumpSumNominal / deflator,
         withdrawalReal: yearWithdrawalNominal / deflator,
+        taxPaidReal: yearTaxNominal / deflator,
         shortfallReal: yearShortfallNominal / deflator,
         portfolioReturnPct: netPortfolioReturn * 100,
         inflationPct: macro.inflation
@@ -619,6 +700,7 @@ class RetirementSimulator {
     return {
       depletionAge,
       survived: depletionAge === null,
+      potAtRetirementReal,
       terminalPotReal: yearlyRecords[yearlyRecords.length - 1].potReal,
       terminalPotDisplay: yearlyRecords[yearlyRecords.length - 1].potDisplay ?? yearlyRecords[yearlyRecords.length - 1].potReal,
       records: yearlyRecords
@@ -674,9 +756,14 @@ class RetirementSimulator {
       const aliveCount = paths.filter(p => p.depletionAge === null || p.depletionAge > age).length;
       survivalByAge.push((aliveCount / numRuns) * 100);
 
+      // Continuous linear interpolation between order statistics
       const getPct = (pct) => {
-        const idx = Math.min(vals.length - 1, Math.max(0, Math.floor((pct / 100) * (vals.length - 1))));
-        return vals[idx];
+        if (vals.length === 0) return 0;
+        const pos = (pct / 100) * (vals.length - 1);
+        const lo = Math.floor(pos);
+        const hi = Math.min(vals.length - 1, Math.ceil(pos));
+        const frac = pos - lo;
+        return vals[lo] * (1 - frac) + vals[hi] * frac;
       };
 
       percentiles.p5.push(getPct(5));
@@ -695,9 +782,9 @@ class RetirementSimulator {
       return a.depletionAge - b.depletionAge;
     });
 
-    const p10Path = sortedByOutcome[Math.floor(numRuns * 0.10)];
-    const medianPath = sortedByOutcome[Math.floor(numRuns * 0.50)];
-    const p90Path = sortedByOutcome[Math.floor(numRuns * 0.90)];
+    const p10Path = sortedByOutcome[Math.floor((numRuns - 1) * 0.10)];
+    const medianPath = sortedByOutcome[Math.floor((numRuns - 1) * 0.50)];
+    const p90Path = sortedByOutcome[Math.floor((numRuns - 1) * 0.90)];
 
     const sampleTrajectories = [];
     const step = Math.max(1, Math.floor(numRuns / 25));
@@ -736,18 +823,23 @@ class RetirementSimulator {
   runHistoricalCohorts(params) {
     const totalYears = Math.max(1, params.horizonAge - params.currentAge);
     const n = this.data.length;
-    const cohorts = [];
+    const allCohorts = [];
 
     for (let startIdx = 0; startIdx < n; startIdx++) {
       const startYear = this.data[startIdx].year;
+      const availYears = n - startIdx;
+      const isComplete = availYears >= totalYears;
+      const runYears = Math.min(totalYears, availYears);
+
       const macroPath = [];
-      for (let y = 0; y < totalYears; y++) {
-        const d = this.data[(startIdx + y) % n];
-        macroPath.push({ ...d });
+      for (let y = 0; y < runYears; y++) {
+        macroPath.push({ ...this.data[startIdx + y] });
       }
-      const sim = this.simulateSinglePath(params, macroPath);
-      cohorts.push({
+      const sim = this.simulateSinglePath(params, macroPath, runYears);
+      allCohorts.push({
         startYear,
+        isComplete,
+        runYears,
         survived: sim.survived,
         depletionAge: sim.depletionAge,
         terminalPot: sim.terminalPotDisplay,
@@ -755,7 +847,11 @@ class RetirementSimulator {
       });
     }
 
-    const sorted = [...cohorts].sort((a, b) => {
+    // Evaluate survival statistics & worst/median/best rankings strictly over complete, non-wrapped historical cohorts
+    const completeCohorts = allCohorts.filter(c => c.isComplete);
+    const evalSet = completeCohorts.length > 0 ? completeCohorts : allCohorts;
+
+    const sorted = [...evalSet].sort((a, b) => {
       if (a.survived && b.survived) return a.terminalPot - b.terminalPot;
       if (a.survived) return 1;
       if (b.survived) return -1;
@@ -763,12 +859,16 @@ class RetirementSimulator {
     });
 
     return {
-      all: cohorts,
+      all: allCohorts,
+      complete: evalSet,
+      completeCount: evalSet.length,
+      firstStartYear: evalSet[0]?.startYear || this.data[0].year,
+      lastCompleteStartYear: evalSet[evalSet.length - 1]?.startYear || this.data[n - 1].year,
       worst: sorted[0],
       secondWorst: sorted[1] || sorted[0],
-      median: sorted[Math.floor(sorted.length / 2)],
+      median: sorted[Math.floor((sorted.length - 1) / 2)],
       best: sorted[sorted.length - 1],
-      historicalSuccessRate: (cohorts.filter(c => c.survived).length / cohorts.length) * 100
+      historicalSuccessRate: (evalSet.filter(c => c.survived).length / Math.max(1, evalSet.length)) * 100
     };
   }
 
@@ -794,26 +894,41 @@ class RetirementSimulator {
       return (ok / testRuns) * 100;
     };
 
-    let low = 5000;
-    let high = Math.max(params.initialPot * 0.25, params.desiredSpend * 2.5, 150000);
-    for (let iter = 0; iter < 12; iter++) {
-      const mid = (low + high) / 2;
-      if (evalSpend(mid) >= 90) {
-        low = mid;
-      } else {
-        high = mid;
+    let safeSpend90 = 0;
+    if (evalSpend(0) >= 90) {
+      let low = 0;
+      let high = Math.max(params.initialPot * 0.25, params.desiredSpend * 2.5, 150000);
+      for (let iter = 0; iter < 14; iter++) {
+        const mid = (low + high) / 2;
+        if (evalSpend(mid) >= 90) {
+          low = mid;
+        } else {
+          high = mid;
+        }
       }
+      safeSpend90 = Math.round(low / 100) * 100;
     }
 
-    const safeSpend90 = Math.round(low / 100) * 100;
-    const netWithdrawalAtRetire = Math.max(0, params.desiredSpend - params.statePensionAmount);
-    const currentImpliedRate = params.initialPot > 0 ? (netWithdrawalAtRetire / params.initialPot) * 100 : 0;
-    const safeWithdrawalRatePct = params.initialPot > 0
-      ? (Math.max(0, safeSpend90 - params.statePensionAmount) / params.initialPot) * 100
-      : 0;
+    // Compute median projected real pot at retirement age so implied withdrawal rate reflects actual retirement pot
+    const retirePots = fixedPaths
+      .map(fp => this.simulateSinglePath({ ...params, desiredSpend: safeSpend90 }, fp).potAtRetirementReal)
+      .sort((a, b) => a - b);
+    const medianPotAtRetire = retirePots[Math.floor((retirePots.length - 1) / 2)] || params.initialPot;
+
+    const spAtStartOfRetirement = params.retirementAge >= params.statePensionAge ? params.statePensionAmount : 0;
+    const taxRate = Math.min(0.55, Math.max(0, (Number(params.withdrawalTaxPct) || 0) / 100));
+    const netWithdrawalAtRetire = Math.max(0, params.desiredSpend - spAtStartOfRetirement);
+    const grossWithdrawalAtRetire = taxRate > 0 ? (netWithdrawalAtRetire / (1 - taxRate)) : netWithdrawalAtRetire;
+
+    const safeNetWithdrawal = Math.max(0, safeSpend90 - spAtStartOfRetirement);
+    const safeGrossWithdrawal = taxRate > 0 ? (safeNetWithdrawal / (1 - taxRate)) : safeNetWithdrawal;
+
+    const currentImpliedRate = medianPotAtRetire > 0 ? (grossWithdrawalAtRetire / medianPotAtRetire) * 100 : 0;
+    const safeWithdrawalRatePct = medianPotAtRetire > 0 ? (safeGrossWithdrawal / medianPotAtRetire) * 100 : 0;
 
     return {
       safeAnnualSpend90: safeSpend90,
+      medianPotAtRetire,
       currentImpliedRate,
       safeWithdrawalRatePct
     };

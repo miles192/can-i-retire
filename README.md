@@ -22,19 +22,23 @@ Because retirement longevity planning is a life-critical financial decision, **n
 
 ### How Missing (`null`) Pre-Benchmark Years Are Handled
 
-1. **Summary Statistics & Pairwise Correlations (`computeStats`)**: Mean, standard deviation, min/max, and pairwise correlations are calculated strictly over each series' verified non-`null` years and overlapping year pairs.
-2. **Historical Cohort Backtests (`computeAnnualPortfolioReturn`)**: When replaying a historical cohort year prior to an asset's benchmark start (for example, before 2011 for Crypto, before 2007 for Gilts, before 1970 for UK/Global Shares, or before 1953 for UK Housing), the unavailable series is never given a fabricated return—instead, sub-weights within Equities or Commodities normalize across available series in that year, and any unavailable top-level asset class weight is proportionally redistributed across the active asset classes with verified data in that year.
-3. **Future Retirement Monte Carlo Simulations (`generateMacroPath`)**: When Block Bootstrap samples a historical year where a given series is `null`, that series draws from a block of its own verified historical return distribution (`this.validRowsByKey[key]`) so future retirement projections reflect the user's chosen asset allocation without inventing historical years.
+1. **Summary Statistics & Pairwise Correlations (`computeStats`)**: Arithmetic mean, **Geometric CAGR** (annualized compound growth rate accounting for volatility drag), standard deviation, min/max, and pairwise correlations (both arithmetic and log-return `ln(1 + r/100)`) are calculated strictly over each series' verified non-`null` years and overlapping year pairs.
+2. **Historical Cohort Backtests (`runHistoricalCohorts` & `computeAnnualPortfolioReturn`)**:
+   - **No Circular Wrap-Around (`2025 → 1928`)**: Historical cohort survival rates and worst/median/best rankings are evaluated strictly across **complete, non-wrapped historical cohorts** whose full retirement horizon fits within `1928–2025` (e.g., `1928–1989` for a 37-year horizon). Partial modern cohorts (such as the `2000 Dot-Com Peak`, which has 26 years of verified data through `2025`) are simulated only over their actual elapsed years (`2000–2025`) and plotted up to `2025` without splicing into `1928`.
+   - **Pre-Benchmark Year Weight Redistribution**: When replaying a historical cohort year prior to an asset's benchmark start (for example, before 2011 for Crypto, before 2007 for Gilts, before 1970 for UK/Global Shares, or before 1953 for UK Housing), the unavailable series is never given a fabricated return—instead, sub-weights within Equities or Commodities normalize across available series in that year, and any unavailable top-level asset class weight is proportionally redistributed across the active asset classes with verified data in that year.
+3. **Future Retirement Monte Carlo Simulations (`generateMacroPath`)**:
+   - **Synchronized Block Bootstrap (No `2025 → 1928` Wrap)**: Contiguous 3-year blocks are sampled strictly within `0 .. N - blockSize`. When a sampled pre-1972 or pre-2011 block contains `null` values for newer benchmarks, all missing series in that year draw from a **single synchronized fallback block** (`post1972Rows` or `modernRows`) so cross-asset correlations are preserved.
 
 ## Features
 
-- **Flexible Portfolio & Sub-Allocation Controls**:
+- **Flexible Portfolio, Tax & Sub-Allocation Controls**:
   - **Top-Level Asset Class Mix (100%)**: Stocks, UK Gilts, UK Cash / Base Interest, UK Housing / Property, Precious Metal Commodities, and Crypto
   - **Investment Region Breakdown (% of Stocks)**: US Shares %, UK Shares %, and Global Shares % (with live effective portfolio weight calculation)
   - **Commodities Breakdown (% of Metals)**: Gold %, Silver %, and Platinum % (with live effective portfolio weight calculation)
+  - **UK Pot Withdrawal Tax Rate (`0%–45%`)**: Models effective UK income tax on pension pot drawdowns (e.g., `15%` after taking the 25% Pension Commencement Lump Sum tax-free at 20% basic rate), grossing up required withdrawals (`gross = net / (1 - taxRate)`) and tracking annual tax paid on the Cashflow chart.
 - **Monte Carlo Simulation Engine**:
   - **Historical Block Bootstrap** (preserves multi-year inflation and sequence-of-returns clustering across all 11 series)
-  - **Correlated Parametric Monte Carlo** (11×11 Cholesky decomposition across all asset classes and inflation)
+  - **Log-Normal Correlated Parametric Monte Carlo** (11×11 Cholesky decomposition in log-return space `ln(1 + r/100)` across all asset classes and inflation, naturally capturing volatility drag $\mu - \frac{1}{2}\sigma^2$)
   - **IID Historical Sampling**
 - **Stress Scenario Overlays**:
   - *Baseline Market Mix*
@@ -43,9 +47,9 @@ Because retirement longevity planning is a life-critical financial decision, **n
   - *2022-Style Multi-Asset & UK Gilt Shock*
   - *Persistent High Inflation (+3% Drift)*
 - **Interactive High-DPI Charting Suite**:
-  1. **Monte Carlo Wealth Fan Chart** (5th–95th, 10th–90th, and 25th–75th percentile bands + sample trajectories)
+  1. **Monte Carlo Wealth Fan Chart** (5th–95th, 10th–90th, and 25th–75th interpolated percentile bands + sample trajectories)
   2. **Solvency Survival Curve & Depletion Age Histogram**
-  3. **Annual Cashflow & Income Breakdown** (Median vs. 10th Percentile Stress trajectory)
+  3. **Annual Cashflow & Income Breakdown** (Median vs. 10th Percentile Stress trajectory, including State Pension, Property Yield, Net Pot Drawdown, Tax on Pot Drawdown, and Unmet Shortfall)
   4. **Historical Backtest & Multi-Asset Series Explorer (1928–2025)** with views for Cohort Trajectories, Regional Shares (US/UK/Global), UK Macro (Interest, Gilts, Housing & CPI), and Commodities & Crypto (Gold, Silver, Platinum, Crypto)
 - **Historical Data Manager**:
   - Inspect and edit all 11 annual historical series in-browser or import/export custom CSV datasets (`year,usEquity,ukEquity,globalEquity,gilts,ukInterest,ukHousing,gold,silver,platinum,crypto,inflation`).

@@ -41,6 +41,7 @@
       propertyYieldPct: 2.5,
       downsizeAge: 75,
       downsizeEquityRelease: 0,
+      withdrawalTaxPct: 0,
       annualFeePct: 0.45,
       numSimulations: 1500,
       simMethod: 'bootstrap_block',
@@ -58,6 +59,15 @@
 
   function $(id) {
     return document.getElementById(id);
+  }
+
+  function readNum(id, fallback) {
+    const el = $(id);
+    if (!el) return fallback;
+    const raw = String(el.value ?? '').trim();
+    if (raw === '') return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : fallback;
   }
 
   // Generic helper to rebalance a group of sliders so they always sum to 100%
@@ -188,31 +198,32 @@
 
   function readParamsFromInputs() {
     const p = state.params;
-    p.currentAge = Math.min(90, Math.max(20, Number($('input-current-age').value) || 58));
-    p.retirementAge = Math.max(p.currentAge, Math.min(92, Number($('input-retirement-age').value) || 62));
-    p.horizonAge = Math.max(p.retirementAge + 5, Math.min(110, Number($('input-horizon-age').value) || 95));
+    p.currentAge = Math.min(90, Math.max(20, readNum('input-current-age', 58)));
+    p.retirementAge = Math.max(p.currentAge, Math.min(92, readNum('input-retirement-age', 62)));
+    p.horizonAge = Math.max(p.retirementAge + 5, Math.min(110, readNum('input-horizon-age', 95)));
 
-    p.initialPot = Math.max(0, Number($('input-initial-pot').value) || 0);
-    p.annualContribution = Math.max(0, Number($('input-annual-contrib').value) || 0);
-    p.desiredSpend = Math.max(1000, Number($('input-desired-spend').value) || 30000);
-    p.spendStepDownAge = Number($('input-stepdown-age').value) || 80;
-    p.spendStepDownPct = Number($('input-stepdown-pct').value) || 0;
+    p.initialPot = Math.max(0, readNum('input-initial-pot', 550000));
+    p.annualContribution = Math.max(0, readNum('input-annual-contrib', 18000));
+    p.desiredSpend = Math.max(0, readNum('input-desired-spend', 38000));
+    p.withdrawalTaxPct = Math.min(45, Math.max(0, readNum('input-withdrawal-tax-pct', 0)));
+    p.spendStepDownAge = Math.max(p.retirementAge, readNum('input-stepdown-age', 80));
+    p.spendStepDownPct = Math.min(80, Math.max(0, readNum('input-stepdown-pct', 15)));
 
-    p.statePensionAge = Number($('input-sp-age').value) || 67;
-    p.statePensionAmount = Math.max(0, Number($('input-sp-amount').value) || 0);
+    p.statePensionAge = Math.min(85, Math.max(55, readNum('input-sp-age', 67)));
+    p.statePensionAmount = Math.max(0, readNum('input-sp-amount', 11500));
     p.tripleLock = $('input-triple-lock').checked;
 
-    p.propertyYieldPct = Number($('input-prop-yield').value) || 0;
-    p.downsizeAge = Number($('input-downsize-age').value) || 75;
-    p.downsizeEquityRelease = Number($('input-downsize-amount').value) || 0;
-    p.annualFeePct = Number($('input-fee-pct').value) || 0;
+    p.propertyYieldPct = Math.max(0, readNum('input-prop-yield', 2.5));
+    p.downsizeAge = readNum('input-downsize-age', 75);
+    p.downsizeEquityRelease = readNum('input-downsize-amount', 0);
+    p.annualFeePct = Math.max(0, readNum('input-fee-pct', 0.45));
 
-    p.numSimulations = Number($('select-sim-count').value) || 1500;
+    p.numSimulations = readNum('select-sim-count', 1500);
     p.simMethod = $('select-sim-method').value;
     p.adjustForInflation = $('input-real-terms').checked;
 
-    p.customDrift.inflationDelta = Number($('input-drift-inflation').value) || 0;
-    p.customDrift.equityDelta = Number($('input-drift-equity').value) || 0;
+    p.customDrift.inflationDelta = readNum('input-drift-inflation', 0);
+    p.customDrift.equityDelta = readNum('input-drift-equity', 0);
 
     $('val-stepdown-pct').textContent = `-${p.spendStepDownPct}% at ${p.spendStepDownAge}`;
     $('val-drift-inflation').textContent = `${p.customDrift.inflationDelta >= 0 ? '+' : ''}${p.customDrift.inflationDelta.toFixed(1)}%`;
@@ -306,9 +317,13 @@
         renderActiveChart();
       });
 
+      const taxLegend = state.params.withdrawalTaxPct > 0
+        ? `<div class="legend-item"><span class="dot dot-amber"></span>Pot Withdrawal Tax (${state.params.withdrawalTaxPct}%)</div>`
+        : '';
       legendEl.innerHTML = `
         <div class="legend-item"><span class="dot dot-violet"></span>State Pension Income</div>
-        <div class="legend-item"><span class="dot dot-cyan"></span>Pension Pot Drawdown</div>
+        <div class="legend-item"><span class="dot dot-cyan"></span>Net Pension Pot Drawdown</div>
+        ${taxLegend}
         <div class="legend-item"><span class="dot dot-red"></span>Unmet Spending Shortfall (Pot Exhausted)</div>
       `;
     } else if (state.activeTab === 'historical') {
@@ -331,11 +346,11 @@
       if (state.historicalMode === 'cohorts') {
         const c = state.lastResult.historicalCohorts;
         legendEl.innerHTML = `
-          <div class="legend-item"><span class="dot dot-cyan"></span>Median Historical Cohort (${c.median.startYear})</div>
-          <div class="legend-item"><span class="dot dot-red"></span>Worst Historical Cohort (${c.worst.startYear})</div>
+          <div class="legend-item"><span class="dot dot-cyan"></span>Median Cohort (${c.median.startYear})</div>
+          <div class="legend-item"><span class="dot dot-red"></span>Worst Cohort (${c.worst.startYear})</div>
           <div class="legend-item"><span class="dot dot-amber"></span>1973 Stagflation Cohort</div>
-          <div class="legend-item"><span class="dot dot-violet"></span>2000 Dot-Com Peak Cohort</div>
-          <div class="legend-item"><span style="color:var(--accent-emerald);font-weight:700;">Historical Cohort Survival: ${c.historicalSuccessRate.toFixed(1)}%</span></div>
+          <div class="legend-item"><span class="dot dot-violet"></span>2000 Dot-Com Peak (to 2025)</div>
+          <div class="legend-item"><span style="color:var(--accent-emerald);font-weight:700;">${c.completeCount} Complete Cohorts (${c.firstStartYear}–${c.lastCompleteStartYear}): ${c.historicalSuccessRate.toFixed(1)}% Survival</span></div>
         `;
       } else if (state.historicalMode === 'equities') {
         legendEl.innerHTML = `
@@ -355,7 +370,7 @@
           <div class="legend-item"><span class="dot dot-amber"></span>Gold Bullion (1928–2025)</div>
           <div class="legend-item"><span class="dot dot-silver"></span>Silver Bullion (1969–2025)</div>
           <div class="legend-item"><span class="dot dot-cyan"></span>Platinum (1972–2025)</div>
-          <div class="legend-item"><span class="dot dot-pink"></span>Crypto / Bitcoin (2011–2025)</div>
+          <div class="legend-item"><span class="dot dot-pink"></span>Crypto / Bitcoin (2011–2025 • ▲ indicates &gt;200% peak)</div>
         `;
       }
     }
@@ -398,6 +413,7 @@
     const baseFirstYr = simulator.data[0]?.year || 1928;
     const fmtRow = (dotClass, label, wtStr, key, isSub = false) => {
       const m = st.means[key];
+      const gm = st.geoMeans?.[key] ?? m;
       const sd = st.stds[key];
       const mn = st.mins[key];
       const mx = st.maxs[key];
@@ -414,7 +430,7 @@
         <tr style="${rowStyle}">
           <td style="${indent}"><span class="dot ${dotClass}"></span>${label}${rangeBadge}</td>
           <td>${wtStr}</td>
-          <td>${m.toFixed(2)}%</td>
+          <td title="Arithmetic: ${m.toFixed(2)}% | Geometric CAGR: ${gm.toFixed(2)}%">${m.toFixed(1)}% <small style="color:var(--text-muted)">/ ${gm.toFixed(1)}%</small></td>
           <td>${sd.toFixed(2)}%</td>
           <td style="color:var(--accent-rose)" title="Year ${mnYr}">${mn.toFixed(1)}% <small style="color:var(--text-muted)">(${mnYr})</small></td>
           <td style="color:var(--accent-emerald)" title="Year ${mxYr}">+${mx.toFixed(1)}% <small style="color:var(--text-muted)">(${mxYr})</small></td>
@@ -426,35 +442,35 @@
       <tr style="background:rgba(56,189,248,0.05);">
         <td><span class="dot dot-cyan"></span><strong>Stocks / Equities (Blended)</strong></td>
         <td><strong>${p.equityAllocationPct}%</strong></td>
-        <td><strong>${bs.blendedEquity.mean.toFixed(2)}%</strong></td>
+        <td><strong>${bs.blendedEquity.mean.toFixed(1)}% <small style="color:var(--text-muted)">/ ${bs.blendedEquity.geoMean.toFixed(1)}%</small></strong></td>
         <td><strong>${bs.blendedEquity.std.toFixed(2)}%</strong></td>
         <td style="color:var(--accent-rose)">${bs.blendedEquity.min.toFixed(1)}%</td>
         <td style="color:var(--accent-emerald)">+${bs.blendedEquity.max.toFixed(1)}%</td>
       </tr>
-      ${fmtRow('dot-cyan', '↳ US Shares (S&P 500)', effUs, 'usEquity', true)}
-      ${fmtRow('dot-emerald', '↳ UK Shares (FTSE)', effUk, 'ukEquity', true)}
-      ${fmtRow('dot-violet', '↳ Global Shares (MSCI World)', effGl, 'globalEquity', true)}
-      ${fmtRow('dot-indigo', 'UK Gilts (Gov Bonds)', `${p.giltsAllocationPct}%`, 'gilts')}
-      ${fmtRow('dot-amber', 'UK Base Interest Rate (Cash)', `${p.cashAllocationPct}%`, 'ukInterest')}
-      ${fmtRow('dot-emerald', `UK Housing (+${p.propertyYieldPct}% yield)`, `${p.propertyAllocationPct}%`, 'ukHousing')}
+      ${fmtRow('dot-cyan', '↳ US Shares (S&P 500 • USD)', effUs, 'usEquity', true)}
+      ${fmtRow('dot-emerald', '↳ UK Shares (FTSE • GBP)', effUk, 'ukEquity', true)}
+      ${fmtRow('dot-violet', '↳ Global Shares (MSCI World • USD)', effGl, 'globalEquity', true)}
+      ${fmtRow('dot-indigo', 'UK Gilts (Gov Bonds • GBP)', `${p.giltsAllocationPct}%`, 'gilts')}
+      ${fmtRow('dot-amber', 'UK Base Interest Rate (GBP)', `${p.cashAllocationPct}%`, 'ukInterest')}
+      ${fmtRow('dot-emerald', `UK Housing (+${p.propertyYieldPct}% yield • GBP)`, `${p.propertyAllocationPct}%`, 'ukHousing')}
       <tr style="background:rgba(245,158,11,0.05);">
         <td><span class="dot dot-gold"></span><strong>Commodities (Blended Metals)</strong></td>
         <td><strong>${p.commoditiesAllocationPct}%</strong></td>
-        <td><strong>${bs.blendedCommodities.mean.toFixed(2)}%</strong></td>
+        <td><strong>${bs.blendedCommodities.mean.toFixed(1)}% <small style="color:var(--text-muted)">/ ${bs.blendedCommodities.geoMean.toFixed(1)}%</small></strong></td>
         <td><strong>${bs.blendedCommodities.std.toFixed(2)}%</strong></td>
         <td style="color:var(--accent-rose)">${bs.blendedCommodities.min.toFixed(1)}%</td>
         <td style="color:var(--accent-emerald)">+${bs.blendedCommodities.max.toFixed(1)}%</td>
       </tr>
-      ${fmtRow('dot-gold', '↳ Gold Bullion', effGold, 'gold', true)}
-      ${fmtRow('dot-silver', '↳ Silver Bullion', effSilver, 'silver', true)}
-      ${fmtRow('dot-sky', '↳ Platinum', effPlat, 'platinum', true)}
-      ${fmtRow('dot-pink', 'Crypto (Bitcoin)', `${p.cryptoAllocationPct}%`, 'crypto')}
-      ${fmtRow('dot-red', 'UK CPI Inflation', 'Macro', 'inflation')}
+      ${fmtRow('dot-gold', '↳ Gold Bullion (USD)', effGold, 'gold', true)}
+      ${fmtRow('dot-silver', '↳ Silver Bullion (USD)', effSilver, 'silver', true)}
+      ${fmtRow('dot-sky', '↳ Platinum (USD)', effPlat, 'platinum', true)}
+      ${fmtRow('dot-pink', 'Crypto (Bitcoin • USD)', `${p.cryptoAllocationPct}%`, 'crypto')}
+      ${fmtRow('dot-red', 'UK CPI Inflation (ONS)', 'Macro', 'inflation')}
       <tr style="background:rgba(56,189,248,0.11);font-weight:700;">
         <td>Total Blended Portfolio (Gross)</td>
         <td>100%</td>
-        <td>${bs.blendedPortfolio.mean.toFixed(2)}%</td>
-        <td>${(bs.blendedPortfolio.mean - st.means.inflation).toFixed(2)}% real</td>
+        <td>${bs.blendedPortfolio.mean.toFixed(1)}% / ${bs.blendedPortfolio.geoMean.toFixed(1)}%</td>
+        <td>${(bs.blendedPortfolio.geoMean - st.geoMeans.inflation).toFixed(2)}% real CAGR</td>
         <td colspan="2" style="text-align:right;color:var(--accent-sky);">${st.n} Yrs (${simulator.data[0].year}–${simulator.data[st.n - 1].year})</td>
       </tr>
     `;
@@ -571,6 +587,7 @@
     const controlIds = [
       'input-current-age', 'input-retirement-age', 'input-horizon-age',
       'input-initial-pot', 'input-annual-contrib', 'input-desired-spend',
+      'input-withdrawal-tax-pct',
       'input-stepdown-age', 'input-stepdown-pct',
       'input-sp-age', 'input-sp-amount', 'input-triple-lock',
       'input-prop-yield', 'input-downsize-age', 'input-downsize-amount',

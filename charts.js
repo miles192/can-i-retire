@@ -371,12 +371,23 @@ class ForecasterCharts {
         baseVal += r.statePensionReal;
       }
 
-      if (r.withdrawalReal > 0) {
-        const yTop = yForVal(baseVal + r.withdrawalReal);
+      const taxPaid = r.taxPaidReal || 0;
+      const netPotDrawdown = Math.max(0, r.withdrawalReal - taxPaid);
+
+      if (netPotDrawdown > 0) {
+        const yTop = yForVal(baseVal + netPotDrawdown);
         const yBot = yForVal(baseVal);
         ctx.fillStyle = '#38bdf8';
         ctx.fillRect(x, yTop, barW, Math.max(1, yBot - yTop));
-        baseVal += r.withdrawalReal;
+        baseVal += netPotDrawdown;
+      }
+
+      if (taxPaid > 0) {
+        const yTop = yForVal(baseVal + taxPaid);
+        const yBot = yForVal(baseVal);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(x, yTop, barW, Math.max(1, yBot - yTop));
+        baseVal += taxPaid;
       }
 
       if (r.shortfallReal > 0) {
@@ -422,12 +433,13 @@ class ForecasterCharts {
       if (viewMode === 'equities') {
         seriesDefs = [
           { key: 'usEquity', label: 'US Shares (S&P 500)', color: '#38bdf8', width: 2.0 },
-          { key: 'ukEquity', label: 'UK Shares (FTSE All-Share)', color: '#34d399', width: 2.0 },
-          { key: 'globalEquity', label: 'Global Shares (World)', color: '#a78bfa', width: 2.0 }
+          { key: 'ukEquity', label: 'UK Shares (FTSE)', color: '#34d399', width: 2.0 },
+          { key: 'globalEquity', label: 'Global Shares (MSCI World)', color: '#a78bfa', width: 2.0 }
         ];
-        yMin = -55;
-        yMax = 65;
-        yStep = 20;
+        // Full unclipped range covering 1974 UK (-55.3%) through 1975 UK (+136.3%)
+        yMin = -60;
+        yMax = 140;
+        yStep = 25;
       } else if (viewMode === 'uk_macro') {
         seriesDefs = [
           { key: 'ukHousing', label: 'UK Housing Appreciation', color: '#34d399', width: 2.1 },
@@ -435,9 +447,10 @@ class ForecasterCharts {
           { key: 'ukInterest', label: 'UK Base Interest Rate', color: '#fbbf24', width: 2.2 },
           { key: 'inflation', label: 'UK CPI Inflation', color: '#f87171', width: 1.9 }
         ];
-        yMin = -25;
+        // Full unclipped range covering 2022 Gilts (-23.8%) through 1972 UK Housing (+42.4%)
+        yMin = -30;
         yMax = 45;
-        yStep = 10;
+        yStep = 15;
       } else if (viewMode === 'commodities_crypto') {
         seriesDefs = [
           { key: 'gold', label: 'Gold Return', color: '#fbbf24', width: 2.2 },
@@ -446,7 +459,7 @@ class ForecasterCharts {
           { key: 'crypto', label: 'Crypto Return', color: '#f472b6', width: 1.6 }
         ];
         yMin = -80;
-        yMax = 160;
+        yMax = 200;
         yStep = 40;
       }
 
@@ -478,6 +491,7 @@ class ForecasterCharts {
         ctx.fillText(String(data[n - 1].year), xForIdx(n - 1), height - 14);
       }
 
+      const offScalePeaks = [];
       seriesDefs.forEach(s => {
         ctx.beginPath();
         ctx.strokeStyle = s.color;
@@ -491,6 +505,9 @@ class ForecasterCharts {
           }
           const x = xForIdx(i);
           const y = yForPct(rawVal);
+          if (rawVal > yMax) {
+            offScalePeaks.push({ x, y: pad.top, color: s.color, year: data[i].year, val: rawVal });
+          }
           if (!started) {
             ctx.moveTo(x, y);
             started = true;
@@ -499,6 +516,19 @@ class ForecasterCharts {
           }
         }
         ctx.stroke();
+      });
+
+      // Draw upward triangle indicators for off-scale extreme peaks (e.g., 1979 Silver +435%, 2013 BTC +5286%)
+      offScalePeaks.forEach(pk => {
+        ctx.save();
+        ctx.fillStyle = pk.color;
+        ctx.beginPath();
+        ctx.moveTo(pk.x, pk.y - 4);
+        ctx.lineTo(pk.x - 4, pk.y + 4);
+        ctx.lineTo(pk.x + 4, pk.y + 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
       });
 
       // Interactive hover marker on historical macro series
@@ -532,7 +562,7 @@ class ForecasterCharts {
       return;
     }
 
-    // Historical Cohort Backtest View
+    // Historical Cohort Backtest View (Non-wrapped complete cohorts + partial post-cutoff cohorts up to 2025)
     const cohorts = simResult.historicalCohorts;
     const ages = simResult.ages;
     const n = ages.length;
@@ -561,10 +591,11 @@ class ForecasterCharts {
       ctx.fillText(this.formatCurrency(val, true), pad.left - 10, y + 4);
     }
 
-    // All historical cohorts in subtle background
+    // Complete non-wrapped historical cohorts in subtle background
+    const bgCohorts = cohorts.complete || cohorts.all;
     ctx.lineWidth = 1;
-    cohorts.all.forEach(c => {
-      ctx.strokeStyle = c.survived ? 'rgba(56, 189, 248, 0.11)' : 'rgba(248, 113, 113, 0.22)';
+    bgCohorts.forEach(c => {
+      ctx.strokeStyle = c.survived ? 'rgba(56, 189, 248, 0.12)' : 'rgba(248, 113, 113, 0.24)';
       ctx.beginPath();
       for (let i = 0; i < c.trajectory.length; i++) {
         const x = xForIdx(i);
@@ -575,7 +606,7 @@ class ForecasterCharts {
       ctx.stroke();
     });
 
-    // Highlight iconic historical cohorts (Worst, 1973 Stagflation, 2000, Median)
+    // Highlight iconic historical cohorts (Worst, 1973 Stagflation, 2000 Dot-Com to 2025, Median)
     const findCohort = (yr) => cohorts.all.find(c => c.startYear === yr);
     const highlights = [
       { cohort: cohorts.worst, color: '#ef4444', label: `Worst (${cohorts.worst.startYear})`, w: 2.8 },
@@ -596,6 +627,17 @@ class ForecasterCharts {
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
+
+      // If cohort is a partial modern cohort (e.g. 2000–2025), mark its 2025 endpoint so it is clear it stops at 2025 without wrapping
+      if (!h.cohort.isComplete && h.cohort.trajectory.length > 0) {
+        const lastIdx = h.cohort.trajectory.length - 1;
+        ctx.save();
+        ctx.beginPath();
+        ctx.fillStyle = h.color;
+        ctx.arc(xForIdx(lastIdx), yForVal(h.cohort.trajectory[lastIdx]), 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     });
 
     ctx.textAlign = 'center';

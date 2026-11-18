@@ -339,23 +339,23 @@
         `;
       } else if (state.historicalMode === 'equities') {
         legendEl.innerHTML = `
-          <div class="legend-item"><span class="dot dot-cyan"></span>US Shares (S&amp;P 500 Total Return %)</div>
-          <div class="legend-item"><span class="dot dot-emerald"></span>UK Shares (FTSE All-Share Total Return %)</div>
-          <div class="legend-item"><span class="dot dot-violet"></span>Global Shares (MSCI World Total Return %)</div>
+          <div class="legend-item"><span class="dot dot-cyan"></span>US Shares (S&amp;P 500 Total Return • 1928–2025)</div>
+          <div class="legend-item"><span class="dot dot-emerald"></span>UK Shares (FT 30 / FTSE All-Share • 1970–2025)</div>
+          <div class="legend-item"><span class="dot dot-violet"></span>Global Shares (MSCI World Total Return • 1970–2025)</div>
         `;
       } else if (state.historicalMode === 'uk_macro') {
         legendEl.innerHTML = `
-          <div class="legend-item"><span class="dot dot-emerald"></span>UK Housing Price Growth (%)</div>
-          <div class="legend-item"><span class="dot dot-cyan"></span>UK Gilts Total Return (%)</div>
-          <div class="legend-item"><span class="dot dot-amber"></span>UK BoE Base Interest Rate (%)</div>
-          <div class="legend-item"><span class="dot dot-red"></span>UK CPI Inflation (%)</div>
+          <div class="legend-item"><span class="dot dot-emerald"></span>UK Housing (Nationwide HPI • 1953–2025)</div>
+          <div class="legend-item"><span class="dot dot-cyan"></span>UK Gilts Total Return (FTSE Actuaries • 2007–2025)</div>
+          <div class="legend-item"><span class="dot dot-amber"></span>UK BoE Official Bank Rate (1928–2025)</div>
+          <div class="legend-item"><span class="dot dot-red"></span>UK ONS Inflation (1928–2025)</div>
         `;
       } else if (state.historicalMode === 'commodities_crypto') {
         legendEl.innerHTML = `
-          <div class="legend-item"><span class="dot dot-amber"></span>Gold Bullion Return (%)</div>
-          <div class="legend-item"><span class="dot dot-silver"></span>Silver Bullion Return (%)</div>
-          <div class="legend-item"><span class="dot dot-cyan"></span>Platinum Return (%)</div>
-          <div class="legend-item"><span class="dot dot-pink"></span>Crypto Return (% • 2010–2025)</div>
+          <div class="legend-item"><span class="dot dot-amber"></span>Gold Bullion (1928–2025)</div>
+          <div class="legend-item"><span class="dot dot-silver"></span>Silver Bullion (1969–2025)</div>
+          <div class="legend-item"><span class="dot dot-cyan"></span>Platinum (1972–2025)</div>
+          <div class="legend-item"><span class="dot dot-pink"></span>Crypto / Bitcoin (2011–2025)</div>
         `;
       }
     }
@@ -395,6 +395,7 @@
     const effSilver = (p.silverWeightPct * commShare).toFixed(1) + '%';
     const effPlat = (p.platinumWeightPct * commShare).toFixed(1) + '%';
 
+    const baseFirstYr = simulator.data[0]?.year || 1928;
     const fmtRow = (dotClass, label, wtStr, key, isSub = false) => {
       const m = st.means[key];
       const sd = st.stds[key];
@@ -402,11 +403,16 @@
       const mx = st.maxs[key];
       const mnYr = st.minYears[key];
       const mxYr = st.maxYears[key];
+      const fYr = st.firstYears?.[key];
+      const lYr = st.lastYears?.[key];
+      const rangeBadge = (fYr && fYr > baseFirstYr)
+        ? ` <small style="color:var(--text-muted)">(${fYr}–${lYr})</small>`
+        : '';
       const rowStyle = isSub ? 'color:var(--text-secondary);font-size:0.77rem;' : '';
       const indent = isSub ? 'padding-left:16px;' : '';
       return `
         <tr style="${rowStyle}">
-          <td style="${indent}"><span class="dot ${dotClass}"></span>${label}</td>
+          <td style="${indent}"><span class="dot ${dotClass}"></span>${label}${rangeBadge}</td>
           <td>${wtStr}</td>
           <td>${m.toFixed(2)}%</td>
           <td>${sd.toFixed(2)}%</td>
@@ -415,10 +421,6 @@
         </tr>
       `;
     };
-
-    const cryptoRangeLabel = st.firstYears?.crypto
-      ? `Crypto (${st.firstYears.crypto}–${st.lastYears.crypto})`
-      : 'Crypto (Digital Assets)';
 
     $('macro-stats-tbody').innerHTML = `
       <tr style="background:rgba(56,189,248,0.05);">
@@ -430,7 +432,7 @@
         <td style="color:var(--accent-emerald)">+${bs.blendedEquity.max.toFixed(1)}%</td>
       </tr>
       ${fmtRow('dot-cyan', '↳ US Shares (S&P 500)', effUs, 'usEquity', true)}
-      ${fmtRow('dot-emerald', '↳ UK Shares (FTSE All-Share)', effUk, 'ukEquity', true)}
+      ${fmtRow('dot-emerald', '↳ UK Shares (FTSE)', effUk, 'ukEquity', true)}
       ${fmtRow('dot-violet', '↳ Global Shares (MSCI World)', effGl, 'globalEquity', true)}
       ${fmtRow('dot-indigo', 'UK Gilts (Gov Bonds)', `${p.giltsAllocationPct}%`, 'gilts')}
       ${fmtRow('dot-amber', 'UK Base Interest Rate (Cash)', `${p.cashAllocationPct}%`, 'ukInterest')}
@@ -446,7 +448,7 @@
       ${fmtRow('dot-gold', '↳ Gold Bullion', effGold, 'gold', true)}
       ${fmtRow('dot-silver', '↳ Silver Bullion', effSilver, 'silver', true)}
       ${fmtRow('dot-sky', '↳ Platinum', effPlat, 'platinum', true)}
-      ${fmtRow('dot-pink', cryptoRangeLabel, `${p.cryptoAllocationPct}%`, 'crypto')}
+      ${fmtRow('dot-pink', 'Crypto (Bitcoin)', `${p.cryptoAllocationPct}%`, 'crypto')}
       ${fmtRow('dot-red', 'UK CPI Inflation', 'Macro', 'inflation')}
       <tr style="background:rgba(56,189,248,0.11);font-weight:700;">
         <td>Total Blended Portfolio (Gross)</td>
@@ -494,23 +496,23 @@
 
   function populateHistoricalEditorTable() {
     const tbody = $('modal-data-tbody');
+    const valOrEmpty = (v) => (v === null || v === undefined ? '' : v);
     tbody.innerHTML = simulator.data.slice().reverse().map((row, revIdx) => {
       const idx = simulator.data.length - 1 - revIdx;
-      const cryptoVal = (row.crypto === null || row.crypto === undefined) ? '' : row.crypto;
       return `
         <tr data-idx="${idx}">
           <td><input type="number" class="tbl-input" data-field="year" value="${row.year}" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="usEquity" value="${row.usEquity}" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="ukEquity" value="${row.ukEquity}" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="globalEquity" value="${row.globalEquity}" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="gilts" value="${row.gilts}" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="ukInterest" value="${row.ukInterest}" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="ukHousing" value="${row.ukHousing}" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="gold" value="${row.gold}" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="silver" value="${row.silver}" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="platinum" value="${row.platinum}" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="crypto" value="${cryptoVal}" placeholder="N/A (pre-2010)" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="inflation" value="${row.inflation}" /></td>
+          <td><input type="number" step="0.1" class="tbl-input" data-field="usEquity" value="${valOrEmpty(row.usEquity)}" placeholder="N/A" /></td>
+          <td><input type="number" step="0.1" class="tbl-input" data-field="ukEquity" value="${valOrEmpty(row.ukEquity)}" placeholder="N/A" /></td>
+          <td><input type="number" step="0.1" class="tbl-input" data-field="globalEquity" value="${valOrEmpty(row.globalEquity)}" placeholder="N/A" /></td>
+          <td><input type="number" step="0.1" class="tbl-input" data-field="gilts" value="${valOrEmpty(row.gilts)}" placeholder="N/A" /></td>
+          <td><input type="number" step="0.1" class="tbl-input" data-field="ukInterest" value="${valOrEmpty(row.ukInterest)}" placeholder="N/A" /></td>
+          <td><input type="number" step="0.1" class="tbl-input" data-field="ukHousing" value="${valOrEmpty(row.ukHousing)}" placeholder="N/A" /></td>
+          <td><input type="number" step="0.1" class="tbl-input" data-field="gold" value="${valOrEmpty(row.gold)}" placeholder="N/A" /></td>
+          <td><input type="number" step="0.1" class="tbl-input" data-field="silver" value="${valOrEmpty(row.silver)}" placeholder="N/A" /></td>
+          <td><input type="number" step="0.1" class="tbl-input" data-field="platinum" value="${valOrEmpty(row.platinum)}" placeholder="N/A" /></td>
+          <td><input type="number" step="0.1" class="tbl-input" data-field="crypto" value="${valOrEmpty(row.crypto)}" placeholder="N/A" /></td>
+          <td><input type="number" step="0.1" class="tbl-input" data-field="inflation" value="${valOrEmpty(row.inflation)}" /></td>
         </tr>
       `;
     }).join('');
@@ -656,15 +658,15 @@
         };
         return {
           year: getVal('year'),
-          usEquity: getVal('usEquity'),
-          ukEquity: getVal('ukEquity'),
-          globalEquity: getVal('globalEquity'),
-          gilts: getVal('gilts'),
-          ukInterest: getVal('ukInterest'),
-          ukHousing: getVal('ukHousing'),
-          gold: getVal('gold'),
-          silver: getVal('silver'),
-          platinum: getVal('platinum'),
+          usEquity: getNullableVal('usEquity'),
+          ukEquity: getNullableVal('ukEquity'),
+          globalEquity: getNullableVal('globalEquity'),
+          gilts: getNullableVal('gilts'),
+          ukInterest: getNullableVal('ukInterest'),
+          ukHousing: getNullableVal('ukHousing'),
+          gold: getNullableVal('gold'),
+          silver: getNullableVal('silver'),
+          platinum: getNullableVal('platinum'),
           crypto: getNullableVal('crypto'),
           inflation: getVal('inflation')
         };
@@ -704,29 +706,29 @@
         lines.forEach((line, idx) => {
           if (idx === 0 && /[a-zA-Z]/.test(line)) return; // skip header
           const rawParts = line.split(',');
-          const parts = rawParts.map(s => Number(s.trim()));
-          if (rawParts.length >= 12 && !Number.isNaN(parts[0])) {
+          const yearNum = Number(rawParts[0]?.trim());
+          if (rawParts.length >= 12 && !Number.isNaN(yearNum)) {
             parsed.push({
-              year: parts[0],
-              usEquity: parts[1],
-              ukEquity: parts[2],
-              globalEquity: parts[3],
-              gilts: parts[4],
-              ukInterest: parts[5],
-              ukHousing: parts[6],
-              gold: parts[7],
-              silver: parts[8],
-              platinum: parts[9],
+              year: yearNum,
+              usEquity: parseNullable(rawParts[1]),
+              ukEquity: parseNullable(rawParts[2]),
+              globalEquity: parseNullable(rawParts[3]),
+              gilts: parseNullable(rawParts[4]),
+              ukInterest: parseNullable(rawParts[5]),
+              ukHousing: parseNullable(rawParts[6]),
+              gold: parseNullable(rawParts[7]),
+              silver: parseNullable(rawParts[8]),
+              platinum: parseNullable(rawParts[9]),
               crypto: parseNullable(rawParts[10]),
-              inflation: parts[11]
+              inflation: parseNullable(rawParts[11]) ?? 2.5
             });
-          } else if (rawParts.length >= 5 && !Number.isNaN(parts[0])) {
+          } else if (rawParts.length >= 5 && !Number.isNaN(yearNum)) {
             parsed.push({
-              year: parts[0],
-              equity: parts[1],
-              interest: parts[2],
-              property: parts[3],
-              inflation: parts[4]
+              year: yearNum,
+              equity: parseNullable(rawParts[1]),
+              interest: parseNullable(rawParts[2]),
+              property: parseNullable(rawParts[3]),
+              inflation: parseNullable(rawParts[4]) ?? 2.5
             });
           }
         });

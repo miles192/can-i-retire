@@ -663,7 +663,7 @@ class ForecasterCharts {
             const rowsHtml = canvas._latestSeriesDefs.map(s => {
               const raw = row[s.key];
               if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) {
-                return `<div class="tt-row"><span><span class="dot" style="background:${s.color}"></span>${s.label}:</span> <strong style="color:var(--text-muted)">N/A (pre-2010)</strong></div>`;
+                return `<div class="tt-row"><span><span class="dot" style="background:${s.color}"></span>${s.label}:</span> <strong style="color:var(--text-muted)">N/A (no verified data)</strong></div>`;
               }
               const v = Number(raw);
               const sign = v > 0 ? '+' : '';

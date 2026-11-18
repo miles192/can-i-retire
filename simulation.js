@@ -19,36 +19,60 @@ class RetirementSimulator {
   }
 
   normalizeRow(d) {
-    const legacyEq = Number.isFinite(Number(d.equity)) ? Number(d.equity) : 8.0;
-    const legacyInt = Number.isFinite(Number(d.interest)) ? Number(d.interest) : 4.0;
-    const legacyProp = Number.isFinite(Number(d.property)) ? Number(d.property) : 4.5;
-    const numOr = (val, fallback) => {
-      if (val === null || val === undefined || val === '') return fallback;
+    const hasLegacy =
+      d.usEquity === undefined &&
+      d.ukEquity === undefined &&
+      d.globalEquity === undefined &&
+      (d.equity !== undefined || d.interest !== undefined || d.property !== undefined);
+
+    const numOrNull = (val) => {
+      if (val === null || val === undefined || val === '') return null;
       const n = Number(val);
-      return Number.isFinite(n) ? n : fallback;
+      return Number.isFinite(n) ? n : null;
     };
 
-    const year = Math.round(numOr(d.year, 2000));
-    const usEquity = numOr(d.usEquity, legacyEq);
-    const ukEquity = numOr(d.ukEquity, legacyEq * 0.9);
-    const globalEquity = numOr(d.globalEquity, (usEquity + ukEquity) * 0.5);
-    const gilts = numOr(d.gilts, legacyInt);
-    const ukInterest = numOr(d.ukInterest, legacyInt);
-    const ukHousing = numOr(d.ukHousing, legacyProp);
-    const gold = numOr(d.gold, 5.0);
-    const silver = numOr(d.silver, 5.5);
-    const platinum = numOr(d.platinum, 4.5);
+    const numOrFallback = (val, fallback) => {
+      const parsed = numOrNull(val);
+      return parsed !== null ? parsed : fallback;
+    };
 
-    // Crypto did not exist prior to 2010; preserve null when absent or null
-    let crypto = null;
-    if (d.crypto !== null && d.crypto !== undefined && d.crypto !== '') {
-      const parsedCrypto = Number(d.crypto);
-      if (Number.isFinite(parsedCrypto)) {
-        crypto = parsedCrypto;
-      }
+    const year = Math.round(numOrFallback(d.year, 2000));
+
+    if (hasLegacy) {
+      const legacyEq = numOrFallback(d.equity, 8.0);
+      const legacyInt = numOrFallback(d.interest, 4.0);
+      const legacyProp = numOrFallback(d.property, 4.5);
+      const inf = numOrFallback(d.inflation, 2.5);
+      return {
+        year,
+        usEquity: legacyEq,
+        ukEquity: legacyEq,
+        globalEquity: legacyEq,
+        gilts: legacyInt,
+        ukInterest: legacyInt,
+        ukHousing: legacyProp,
+        gold: null,
+        silver: null,
+        platinum: null,
+        crypto: null,
+        inflation: inf,
+        equity: legacyEq,
+        interest: legacyInt,
+        property: legacyProp
+      };
     }
 
-    const inflation = numOr(d.inflation, 2.5);
+    const usEquity = numOrNull(d.usEquity);
+    const ukEquity = numOrNull(d.ukEquity);
+    const globalEquity = numOrNull(d.globalEquity);
+    const gilts = numOrNull(d.gilts);
+    const ukInterest = numOrNull(d.ukInterest);
+    const ukHousing = numOrNull(d.ukHousing);
+    const gold = numOrNull(d.gold);
+    const silver = numOrNull(d.silver);
+    const platinum = numOrNull(d.platinum);
+    const crypto = numOrNull(d.crypto);
+    const inflation = numOrFallback(d.inflation, 2.5);
 
     return {
       year,
@@ -64,7 +88,7 @@ class RetirementSimulator {
       crypto,
       inflation,
       // Legacy aliases for backward compatibility
-      equity: globalEquity,
+      equity: globalEquity !== null ? globalEquity : usEquity,
       interest: ukInterest,
       property: ukHousing
     };
@@ -74,7 +98,11 @@ class RetirementSimulator {
     this.data = Array.isArray(data) && data.length >= 5
       ? data.map(d => this.normalizeRow(d)).sort((a, b) => a.year - b.year)
       : window.HISTORICAL_DATA_DEFAULT.map(d => this.normalizeRow(d));
-    this.validCryptoRows = this.data.filter(d => d.crypto !== null && Number.isFinite(d.crypto));
+    this.validRowsByKey = {};
+    this.assetKeys.forEach(k => {
+      this.validRowsByKey[k] = this.data.filter(d => d[k] !== null && d[k] !== undefined && Number.isFinite(d[k]));
+    });
+    this.validCryptoRows = this.validRowsByKey.crypto || [];
     this.stats = this.computeStats(this.data);
   }
 
@@ -172,7 +200,7 @@ class RetirementSimulator {
             denJ += dj * dj;
           }
           const rawCorr = (denI > 0 && denJ > 0) ? (num / Math.sqrt(denI * denJ)) : 0;
-          // Shrink pairwise correlation slightly when sample overlap is shorter (e.g. crypto 2010-2025) to guarantee positive definiteness
+          // Shrink pairwise correlation slightly when sample overlap is shorter to guarantee positive definiteness
           const shrink = pairs.length < n ? 0.75 : 0.99;
           corr[i][j] = Math.max(-0.95, Math.min(0.95, rawCorr * shrink));
           cov[i][j] = corr[i][j] * stds[ki] * stds[kj];
@@ -217,32 +245,28 @@ class RetirementSimulator {
 
   // Compute historical series statistics for user's blended regional equities, commodities, and total portfolio
   computeBlendedSeriesStats(params) {
-    const n = this.data.length;
-    const wUs = (params.usEquityWeightPct ?? 50) / 100;
-    const wUk = (params.ukEquityWeightPct ?? 25) / 100;
-    const wGl = (params.globalEquityWeightPct ?? 25) / 100;
-
-    const wAu = (params.goldWeightPct ?? 60) / 100;
-    const wAg = (params.silverWeightPct ?? 25) / 100;
-    const wPt = (params.platinumWeightPct ?? 15) / 100;
-
     const eqSeries = [];
     const commSeries = [];
     const portSeries = [];
 
     this.data.forEach(d => {
-      const eq = wUs * d.usEquity + wUk * d.ukEquity + wGl * d.globalEquity;
-      const comm = wAu * d.gold + wAg * d.silver + wPt * d.platinum;
-      const { grossReturn } = this.computeAnnualPortfolioReturn(params, d);
-
-      eqSeries.push(eq);
-      commSeries.push(comm);
-      portSeries.push(grossReturn * 100);
+      const { grossReturn, blendedEquityPct, blendedCommodityPct } = this.computeAnnualPortfolioReturn(params, d);
+      if (blendedEquityPct !== null && Number.isFinite(blendedEquityPct)) {
+        eqSeries.push(blendedEquityPct);
+      }
+      if (blendedCommodityPct !== null && Number.isFinite(blendedCommodityPct)) {
+        commSeries.push(blendedCommodityPct);
+      }
+      if (Number.isFinite(grossReturn)) {
+        portSeries.push(grossReturn * 100);
+      }
     });
 
     const calc = (arr) => {
-      const mean = arr.reduce((a, b) => a + b, 0) / Math.max(1, n);
-      const variance = arr.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / Math.max(1, n - 1);
+      const len = arr.length;
+      if (len === 0) return { mean: 0, std: 0, min: 0, max: 0 };
+      const mean = arr.reduce((a, b) => a + b, 0) / len;
+      const variance = arr.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / Math.max(1, len - 1);
       return {
         mean,
         std: Math.sqrt(variance),
@@ -335,31 +359,38 @@ class RetirementSimulator {
     } else {
       // Block Bootstrap (3-year blocks preserve multi-year macro regime autocorrelation)
       const blockSize = method === 'bootstrap_single' ? 1 : 3;
-      const cRows = this.validCryptoRows.length > 0 ? this.validCryptoRows : [{ crypto: 0 }];
+      const resolveSeriesVal = (d, key, fallbackIdx, b) => {
+        const direct = d[key];
+        if (direct !== null && direct !== undefined && Number.isFinite(direct)) {
+          return direct;
+        }
+        const vRows = this.validRowsByKey?.[key];
+        if (vRows && vRows.length > 0) {
+          return vRows[(fallbackIdx + b) % vRows.length][key];
+        }
+        return this.stats?.means?.[key] || 0;
+      };
+
       let y = 0;
       while (y < yearsCount) {
         const startIdx = Math.floor(rng() * n);
-        const cryptoStartIdx = Math.floor(rng() * cRows.length);
+        // Independent block start index for any series that is null in the sampled historical year
+        const fallbackIdx = Math.floor(rng() * 100000);
         for (let b = 0; b < blockSize && y < yearsCount; b++) {
           const d = this.data[(startIdx + b) % n];
-          // For future retirement simulations, if the sampled historical year is pre-2010 (crypto === null),
-          // draw from the empirical 2010–2025 crypto block distribution so future paths still model crypto.
-          const rawCrypto = (d.crypto !== null && d.crypto !== undefined)
-            ? d.crypto
-            : cRows[(cryptoStartIdx + b) % cRows.length].crypto;
 
           const sample = {
-            usEquity: d.usEquity + eqDelta,
-            ukEquity: d.ukEquity + eqDelta,
-            globalEquity: d.globalEquity + eqDelta,
-            gilts: d.gilts + intDelta,
-            ukInterest: d.ukInterest + intDelta,
-            ukHousing: d.ukHousing + propDelta,
-            gold: d.gold,
-            silver: d.silver,
-            platinum: d.platinum,
-            crypto: rawCrypto + eqDelta,
-            inflation: d.inflation + infDelta
+            usEquity: resolveSeriesVal(d, 'usEquity', fallbackIdx, b) + eqDelta,
+            ukEquity: resolveSeriesVal(d, 'ukEquity', fallbackIdx, b) + eqDelta,
+            globalEquity: resolveSeriesVal(d, 'globalEquity', fallbackIdx, b) + eqDelta,
+            gilts: resolveSeriesVal(d, 'gilts', fallbackIdx, b) + intDelta,
+            ukInterest: resolveSeriesVal(d, 'ukInterest', fallbackIdx, b) + intDelta,
+            ukHousing: resolveSeriesVal(d, 'ukHousing', fallbackIdx, b) + propDelta,
+            gold: resolveSeriesVal(d, 'gold', fallbackIdx, b),
+            silver: resolveSeriesVal(d, 'silver', fallbackIdx, b),
+            platinum: resolveSeriesVal(d, 'platinum', fallbackIdx, b),
+            crypto: resolveSeriesVal(d, 'crypto', fallbackIdx, b) + eqDelta,
+            inflation: resolveSeriesVal(d, 'inflation', fallbackIdx, b) + infDelta
           };
           path.push(scenario.applyShock(y, sample));
           y++;
@@ -372,69 +403,78 @@ class RetirementSimulator {
 
   // Compute blended portfolio return for a single year's macro sample
   computeAnnualPortfolioReturn(params, macro) {
-    // 1. Regional share breakdown (% of Stocks)
-    const wUsEq = (params.usEquityWeightPct ?? 50) / 100;
-    const wUkEq = (params.ukEquityWeightPct ?? 25) / 100;
-    const wGlobalEq = (params.globalEquityWeightPct ?? 25) / 100;
-    const blendedEquityPct =
-      wUsEq * macro.usEquity +
-      wUkEq * macro.ukEquity +
-      wGlobalEq * macro.globalEquity;
+    const isValid = (v) => v !== null && v !== undefined && Number.isFinite(v);
 
-    // 2. Precious metal commodities breakdown (% of Commodities)
-    const wGold = (params.goldWeightPct ?? 60) / 100;
-    const wSilver = (params.silverWeightPct ?? 25) / 100;
-    const wPlatinum = (params.platinumWeightPct ?? 15) / 100;
-    const blendedCommodityPct =
-      wGold * macro.gold +
-      wSilver * macro.silver +
-      wPlatinum * macro.platinum;
+    // 1. Regional share breakdown (% of Stocks) — normalize across available non-null equity markets in that year
+    const eqSubs = [
+      { w: (params.usEquityWeightPct ?? 50) / 100, val: macro.usEquity },
+      { w: (params.ukEquityWeightPct ?? 25) / 100, val: macro.ukEquity },
+      { w: (params.globalEquityWeightPct ?? 25) / 100, val: macro.globalEquity }
+    ].filter(s => isValid(s.val));
 
-    // 3. Top-level asset class weights (% of total portfolio)
-    let wStocks = (params.equityAllocationPct ?? 55) / 100;
-    let wGilts = (params.giltsAllocationPct ?? 15) / 100;
-    let wCash = (params.cashAllocationPct ?? 5) / 100;
-    let wHousing = (params.propertyAllocationPct ?? 15) / 100;
-    let wCommodities = (params.commoditiesAllocationPct ?? 8) / 100;
-    let wCrypto = (params.cryptoAllocationPct ?? 2) / 100;
-
-    // In historical cohort backtests for pre-2010 years where crypto did not exist (macro.crypto === null),
-    // redistribute the crypto weight proportionally across the existing traditional asset classes.
-    const hasCrypto = macro.crypto !== null && macro.crypto !== undefined && Number.isFinite(macro.crypto);
-    const cryptoReturnPct = hasCrypto ? macro.crypto : 0;
-
-    if (!hasCrypto && wCrypto > 0) {
-      const nonCryptoSum = wStocks + wGilts + wCash + wHousing + wCommodities;
-      if (nonCryptoSum > 0) {
-        const scale = (nonCryptoSum + wCrypto) / nonCryptoSum;
-        wStocks *= scale;
-        wGilts *= scale;
-        wCash *= scale;
-        wHousing *= scale;
-        wCommodities *= scale;
+    let blendedEquityPct = null;
+    if (eqSubs.length > 0) {
+      const wSum = eqSubs.reduce((acc, s) => acc + s.w, 0);
+      if (wSum > 0) {
+        blendedEquityPct = eqSubs.reduce((acc, s) => acc + (s.w / wSum) * s.val, 0);
       } else {
-        // Edge case: 100% crypto allocation during a pre-2010 historical backtest year falls back to blended equities
-        wStocks = 1.0;
+        blendedEquityPct = eqSubs.reduce((acc, s) => acc + s.val, 0) / eqSubs.length;
       }
-      wCrypto = 0;
     }
 
-    const housingTotalPct = macro.ukHousing + (params.propertyYieldPct || 0);
+    // 2. Precious metal commodities breakdown (% of Commodities) — normalize across available non-null metals in that year
+    const commSubs = [
+      { w: (params.goldWeightPct ?? 60) / 100, val: macro.gold },
+      { w: (params.silverWeightPct ?? 25) / 100, val: macro.silver },
+      { w: (params.platinumWeightPct ?? 15) / 100, val: macro.platinum }
+    ].filter(s => isValid(s.val));
 
-    const grossPct =
-      wStocks * blendedEquityPct +
-      wGilts * macro.gilts +
-      wCash * macro.ukInterest +
-      wHousing * housingTotalPct +
-      wCommodities * blendedCommodityPct +
-      wCrypto * cryptoReturnPct;
+    let blendedCommodityPct = null;
+    if (commSubs.length > 0) {
+      const wSum = commSubs.reduce((acc, s) => acc + s.w, 0);
+      if (wSum > 0) {
+        blendedCommodityPct = commSubs.reduce((acc, s) => acc + (s.w / wSum) * s.val, 0);
+      } else {
+        blendedCommodityPct = commSubs.reduce((acc, s) => acc + s.val, 0) / commSubs.length;
+      }
+    }
+
+    // 3. Top-level asset class weights (% of total portfolio)
+    // In historical cohort backtests for years prior to an asset's benchmark start (where its return is null),
+    // redistribute that asset's weight proportionally across the active top-level asset classes with verified data in that year.
+    const housingTotalPct = isValid(macro.ukHousing)
+      ? macro.ukHousing + (params.propertyYieldPct || 0)
+      : null;
+
+    const topAssets = [
+      { key: 'stocks', w: (params.equityAllocationPct ?? 55) / 100, val: blendedEquityPct },
+      { key: 'gilts', w: (params.giltsAllocationPct ?? 15) / 100, val: isValid(macro.gilts) ? macro.gilts : null },
+      { key: 'cash', w: (params.cashAllocationPct ?? 5) / 100, val: isValid(macro.ukInterest) ? macro.ukInterest : null },
+      { key: 'housing', w: (params.propertyAllocationPct ?? 15) / 100, val: housingTotalPct },
+      { key: 'commodities', w: (params.commoditiesAllocationPct ?? 8) / 100, val: blendedCommodityPct },
+      { key: 'crypto', w: (params.cryptoAllocationPct ?? 2) / 100, val: isValid(macro.crypto) ? macro.crypto : null }
+    ];
+
+    const validTop = topAssets.filter(a => isValid(a.val));
+    let grossPct = 0;
+
+    if (validTop.length > 0) {
+      const activeWeightSum = validTop.reduce((acc, a) => acc + a.w, 0);
+      if (activeWeightSum > 0) {
+        grossPct = validTop.reduce((acc, a) => acc + (a.w / activeWeightSum) * a.val, 0);
+      } else {
+        // Edge case: 100% allocated to an asset class that did not exist in that historical backtest year
+        const fallback = isValid(blendedEquityPct) ? blendedEquityPct : validTop[0].val;
+        grossPct = fallback;
+      }
+    }
 
     const netPct = grossPct - (params.annualFeePct || 0);
     return {
       grossReturn: grossPct / 100,
       netReturn: netPct / 100,
-      blendedEquityPct,
-      blendedCommodityPct
+      blendedEquityPct: blendedEquityPct ?? 0,
+      blendedCommodityPct: blendedCommodityPct ?? 0
     };
   }
 

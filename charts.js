@@ -34,6 +34,7 @@ class ForecasterCharts {
   // 1. Monte Carlo Percentile Fan & Spaghetti Trajectory Chart
   renderFanChart(canvas, tooltipEl, simResult, params, options = {}) {
     if (!canvas || !simResult) return;
+    canvas._activeView = 'fan';
     const { ctx, width, height } = this.setupCanvas(canvas);
     const pad = { top: 28, right: 28, bottom: 44, left: 72 };
     const plotW = width - pad.left - pad.right;
@@ -45,7 +46,7 @@ class ForecasterCharts {
     const { p5, p10, p25, p50, p75, p90, p95 } = simResult.percentiles;
     const n = ages.length;
 
-    // Cap Y max at p95 peak (or p90 * 1.15) so extreme outliers don't flatten median
+    // Cap Y max at p95 peak (or p90 * 1.35) so extreme outliers don't flatten median
     const maxP90 = Math.max(...p90, params.initialPot * 1.2, 10000);
     const maxP95 = Math.max(...p95);
     const yMax = Math.min(maxP95, maxP90 * 1.35) * 1.06;
@@ -189,7 +190,6 @@ class ForecasterCharts {
       ctx.lineTo(hx, pad.top + plotH);
       ctx.stroke();
 
-      // Highlight dots
       [
         { val: p90[hoverIdx], color: '#34d399' },
         { val: p50[hoverIdx], color: '#38bdf8' },
@@ -206,51 +206,7 @@ class ForecasterCharts {
       ctx.restore();
     }
 
-    // Bind pointer events once
-    if (!canvas._boundFan) {
-      canvas._boundFan = true;
-      canvas.addEventListener('mousemove', (e) => {
-        const rect = canvas.getBoundingClientRect();
-        const mx = e.clientX - rect.left;
-        const latestSim = canvas._latestSim;
-        const latestParams = canvas._latestParams;
-        const latestOpts = canvas._latestOpts;
-        if (!latestSim) return;
-
-        const curPlotW = rect.width - pad.left - pad.right;
-        const ratio = (mx - pad.left) / Math.max(1, curPlotW);
-        const idx = Math.round(ratio * (latestSim.ages.length - 1));
-
-        if (idx >= 0 && idx < latestSim.ages.length) {
-          this.hoverState.fanIdx = idx;
-          this.renderFanChart(canvas, tooltipEl, latestSim, latestParams, latestOpts);
-          if (tooltipEl) {
-            const age = latestSim.ages[idx];
-            const surv = latestSim.survivalByAge[idx].toFixed(1);
-            tooltipEl.style.display = 'block';
-            const leftPos = Math.min(rect.width - 230, Math.max(12, mx + 14));
-            tooltipEl.style.left = `${leftPos}px`;
-            tooltipEl.style.top = `16px`;
-            tooltipEl.innerHTML = `
-              <div class="tt-title">Age ${age} <span class="tt-badge">${surv}% Solvent</span></div>
-              <div class="tt-row"><span class="dot dot-emerald"></span>90th Pct (Optimistic): <strong>${this.formatCurrency(latestSim.percentiles.p90[idx], false)}</strong></div>
-              <div class="tt-row"><span class="dot dot-sky"></span>75th Pct: <strong>${this.formatCurrency(latestSim.percentiles.p75[idx], false)}</strong></div>
-              <div class="tt-row"><span class="dot dot-cyan"></span>50th Pct (Median): <strong>${this.formatCurrency(latestSim.percentiles.p50[idx], false)}</strong></div>
-              <div class="tt-row"><span class="dot dot-amber"></span>25th Pct: <strong>${this.formatCurrency(latestSim.percentiles.p25[idx], false)}</strong></div>
-              <div class="tt-row"><span class="dot dot-red"></span>10th Pct (Stress): <strong>${this.formatCurrency(latestSim.percentiles.p10[idx], false)}</strong></div>
-            `;
-          }
-        }
-      });
-
-      canvas.addEventListener('mouseleave', () => {
-        this.hoverState.fanIdx = null;
-        if (tooltipEl) tooltipEl.style.display = 'none';
-        if (canvas._latestSim) {
-          this.renderFanChart(canvas, tooltipEl, canvas._latestSim, canvas._latestParams, canvas._latestOpts);
-        }
-      });
-    }
+    this.ensurePointerBinding(canvas, tooltipEl);
 
     canvas._latestSim = simResult;
     canvas._latestParams = params;
@@ -260,6 +216,7 @@ class ForecasterCharts {
   // 2. Solvency Survival Curve & Depletion Age Histogram
   renderSurvivalChart(canvas, tooltipEl, simResult, params) {
     if (!canvas || !simResult) return;
+    canvas._activeView = 'survival';
     const { ctx, width, height } = this.setupCanvas(canvas);
     const pad = { top: 28, right: 54, bottom: 44, left: 64 };
     const plotW = width - pad.left - pad.right;
@@ -271,7 +228,6 @@ class ForecasterCharts {
     const survival = simResult.survivalByAge;
     const n = ages.length;
 
-    // Count depletion frequency by age
     const depCounts = new Array(n).fill(0);
     simResult.depletionAges.forEach(depAge => {
       const idx = ages.indexOf(depAge);
@@ -283,7 +239,6 @@ class ForecasterCharts {
     const yForSurv = (pct) => pad.top + plotH - (pct / 100) * plotH;
     const yForDep = (pct) => pad.top + plotH - (pct / maxDepPct) * plotH;
 
-    // Horizontal grid lines (0% to 100%)
     ctx.font = '11px Inter, system-ui, sans-serif';
     for (let p = 0; p <= 100; p += 20) {
       const y = yForSurv(p);
@@ -299,7 +254,6 @@ class ForecasterCharts {
       ctx.fillText(`${p}%`, pad.left - 10, y + 4);
     }
 
-    // 90% confidence threshold marker
     const y90 = yForSurv(90);
     ctx.save();
     ctx.setLineDash([4, 4]);
@@ -313,7 +267,6 @@ class ForecasterCharts {
     ctx.fillText('90% Confidence Target', pad.left + 8, y90 - 6);
     ctx.restore();
 
-    // X-axis age labels
     ctx.textAlign = 'center';
     const ageStep = n > 35 ? 5 : 3;
     for (let i = 0; i < n; i++) {
@@ -323,7 +276,6 @@ class ForecasterCharts {
       }
     }
 
-    // Depletion histogram bars
     const barW = Math.max(4, (plotW / n) * 0.68);
     for (let i = 0; i < n; i++) {
       if (depCounts[i] > 0) {
@@ -339,7 +291,6 @@ class ForecasterCharts {
       }
     }
 
-    // Area under survival curve
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
       const x = xForIdx(i);
@@ -356,7 +307,6 @@ class ForecasterCharts {
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Survival line
     ctx.beginPath();
     ctx.strokeStyle = '#34d399';
     ctx.lineWidth = 3;
@@ -372,6 +322,7 @@ class ForecasterCharts {
   // 3. Annual Cashflow & Income Breakdown Chart
   renderCashflowChart(canvas, tooltipEl, simResult, params, pathMode = 'median') {
     if (!canvas || !simResult) return;
+    canvas._activeView = 'cashflow';
     const { ctx, width, height } = this.setupCanvas(canvas);
     const pad = { top: 28, right: 28, bottom: 44, left: 72 };
     const plotW = width - pad.left - pad.right;
@@ -380,7 +331,6 @@ class ForecasterCharts {
     ctx.clearRect(0, 0, width, height);
 
     const targetPath = pathMode === 'p10' ? simResult.p10Path : simResult.medianPath;
-    // Filter to retirement years (or all years from currentAge+1)
     const records = targetPath.records.slice(1);
     const n = records.length;
     if (n === 0) return;
@@ -393,7 +343,6 @@ class ForecasterCharts {
     const xForIdx = (i) => pad.left + ((i + 0.5) / n) * plotW;
     const yForVal = (v) => pad.top + plotH - (Math.min(maxSpend, Math.max(0, v)) / maxSpend) * plotH;
 
-    // Grid
     ctx.font = '11px Inter, system-ui, sans-serif';
     ctx.textAlign = 'right';
     for (let t = 0; t <= 5; t++) {
@@ -414,7 +363,6 @@ class ForecasterCharts {
       const x = xForIdx(i) - barW / 2;
       let baseVal = 0;
 
-      // 1. State Pension
       if (r.statePensionReal > 0) {
         const yTop = yForVal(baseVal + r.statePensionReal);
         const yBot = yForVal(baseVal);
@@ -423,16 +371,25 @@ class ForecasterCharts {
         baseVal += r.statePensionReal;
       }
 
-      // 2. Portfolio Withdrawal
-      if (r.withdrawalReal > 0) {
-        const yTop = yForVal(baseVal + r.withdrawalReal);
+      const taxPaid = r.taxPaidReal || 0;
+      const netPotDrawdown = Math.max(0, r.withdrawalReal - taxPaid);
+
+      if (netPotDrawdown > 0) {
+        const yTop = yForVal(baseVal + netPotDrawdown);
         const yBot = yForVal(baseVal);
         ctx.fillStyle = '#38bdf8';
         ctx.fillRect(x, yTop, barW, Math.max(1, yBot - yTop));
-        baseVal += r.withdrawalReal;
+        baseVal += netPotDrawdown;
       }
 
-      // 3. Unmet Shortfall (if pot ran out)
+      if (taxPaid > 0) {
+        const yTop = yForVal(baseVal + taxPaid);
+        const yBot = yForVal(baseVal);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(x, yTop, barW, Math.max(1, yBot - yTop));
+        baseVal += taxPaid;
+      }
+
       if (r.shortfallReal > 0) {
         const yTop = yForVal(baseVal + r.shortfallReal);
         const yBot = yForVal(baseVal);
@@ -441,7 +398,6 @@ class ForecasterCharts {
         baseVal += r.shortfallReal;
       }
 
-      // X-axis age labels
       if (r.age % (n > 30 ? 5 : 3) === 0 || i === 0 || i === n - 1) {
         ctx.fillStyle = '#94a3b8';
         ctx.textAlign = 'center';
@@ -450,9 +406,14 @@ class ForecasterCharts {
     });
   }
 
-  // 4. Historical Backtest & Macro Series Chart
+  // 4. Historical Backtest & Multi-Asset Series Explorer Chart
   renderHistoricalChart(canvas, tooltipEl, simResult, historicalData, viewMode = 'cohorts') {
     if (!canvas || !simResult) return;
+    canvas._activeView = 'historical';
+    canvas._latestHistData = historicalData;
+    canvas._latestHistMode = viewMode;
+    canvas._latestSim = simResult;
+
     const { ctx, width, height } = this.setupCanvas(canvas);
     const pad = { top: 28, right: 28, bottom: 44, left: 72 };
     const plotW = width - pad.left - pad.right;
@@ -460,27 +421,63 @@ class ForecasterCharts {
 
     ctx.clearRect(0, 0, width, height);
 
-    if (viewMode === 'macro') {
-      // Plot historical annual % returns for Equity, Property, Interest, Inflation
+    if (viewMode !== 'cohorts') {
       const data = historicalData;
       const n = data.length;
-      const yMin = -45;
-      const yMax = 55;
+
+      let seriesDefs = [];
+      let yMin = -45;
+      let yMax = 55;
+      let yStep = 15;
+
+      if (viewMode === 'equities') {
+        seriesDefs = [
+          { key: 'usEquity', label: 'US Shares (S&P 500)', color: '#38bdf8', width: 2.0 },
+          { key: 'ukEquity', label: 'UK Shares (FTSE)', color: '#34d399', width: 2.0 },
+          { key: 'globalEquity', label: 'Global Shares (MSCI World)', color: '#a78bfa', width: 2.0 }
+        ];
+        // Full unclipped range covering 1974 UK (-55.3%) through 1975 UK (+136.3%)
+        yMin = -60;
+        yMax = 140;
+        yStep = 25;
+      } else if (viewMode === 'uk_macro') {
+        seriesDefs = [
+          { key: 'ukHousing', label: 'UK Housing Appreciation', color: '#34d399', width: 2.1 },
+          { key: 'gilts', label: 'UK Gilts Total Return', color: '#38bdf8', width: 1.9 },
+          { key: 'ukInterest', label: 'UK Base Interest Rate', color: '#fbbf24', width: 2.2 },
+          { key: 'inflation', label: 'UK CPI Inflation', color: '#f87171', width: 1.9 }
+        ];
+        // Full unclipped range covering 2022 Gilts (-23.8%) through 1972 UK Housing (+42.4%)
+        yMin = -30;
+        yMax = 45;
+        yStep = 15;
+      } else if (viewMode === 'commodities_crypto') {
+        seriesDefs = [
+          { key: 'gold', label: 'Gold Return', color: '#fbbf24', width: 2.2 },
+          { key: 'silver', label: 'Silver Return', color: '#cbd5e1', width: 1.8 },
+          { key: 'platinum', label: 'Platinum Return', color: '#38bdf8', width: 1.8 },
+          { key: 'crypto', label: 'Crypto Return', color: '#f472b6', width: 1.6 }
+        ];
+        yMin = -80;
+        yMax = 200;
+        yStep = 40;
+      }
+
       const xForIdx = (i) => pad.left + (i / Math.max(1, n - 1)) * plotW;
       const yForPct = (v) => pad.top + plotH - ((Math.min(yMax, Math.max(yMin, v)) - yMin) / (yMax - yMin)) * plotH;
 
       // Grid
       ctx.font = '11px Inter, system-ui, sans-serif';
-      for (let p = -40; p <= 50; p += 15) {
+      for (let p = Math.ceil(yMin / yStep) * yStep; p <= yMax; p += yStep) {
         const y = yForPct(p);
-        ctx.strokeStyle = p === 0 ? 'rgba(255,255,255,0.3)' : 'rgba(148,163,184,0.14)';
+        ctx.strokeStyle = p === 0 ? 'rgba(255,255,255,0.32)' : 'rgba(148,163,184,0.14)';
         ctx.beginPath();
         ctx.moveTo(pad.left, y);
         ctx.lineTo(width - pad.right, y);
         ctx.stroke();
         ctx.fillStyle = '#94a3b8';
         ctx.textAlign = 'right';
-        ctx.fillText(`${p}%`, pad.left - 10, y + 4);
+        ctx.fillText(`${p > 0 ? '+' : ''}${p}%`, pad.left - 10, y + 4);
       }
 
       for (let i = 0; i < n; i += 10) {
@@ -488,28 +485,84 @@ class ForecasterCharts {
         ctx.textAlign = 'center';
         ctx.fillText(String(data[i].year), xForIdx(i), height - 14);
       }
+      if ((n - 1) % 10 >= 5) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(data[n - 1].year), xForIdx(n - 1), height - 14);
+      }
 
-      const drawSeries = (key, color, widthLine = 1.6) => {
+      const offScalePeaks = [];
+      seriesDefs.forEach(s => {
         ctx.beginPath();
-        ctx.strokeStyle = color;
-        ctx.lineWidth = widthLine;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.width;
+        let started = false;
         for (let i = 0; i < n; i++) {
+          const rawVal = data[i][s.key];
+          if (rawVal === null || rawVal === undefined || !Number.isFinite(rawVal)) {
+            started = false;
+            continue;
+          }
           const x = xForIdx(i);
-          const y = yForPct(data[i][key]);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+          const y = yForPct(rawVal);
+          if (rawVal > yMax) {
+            offScalePeaks.push({ x, y: pad.top, color: s.color, year: data[i].year, val: rawVal });
+          }
+          if (!started) {
+            ctx.moveTo(x, y);
+            started = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
         }
         ctx.stroke();
-      };
+      });
 
-      drawSeries('equity', '#38bdf8', 1.5);
-      drawSeries('property', '#34d399', 1.8);
-      drawSeries('inflation', '#f87171', 1.8);
-      drawSeries('interest', '#fbbf24', 1.8);
+      // Draw upward triangle indicators for off-scale extreme peaks (e.g., 1979 Silver +435%, 2013 BTC +5286%)
+      offScalePeaks.forEach(pk => {
+        ctx.save();
+        ctx.fillStyle = pk.color;
+        ctx.beginPath();
+        ctx.moveTo(pk.x, pk.y - 4);
+        ctx.lineTo(pk.x - 4, pk.y + 4);
+        ctx.lineTo(pk.x + 4, pk.y + 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Interactive hover marker on historical macro series
+      const hoverIdx = this.hoverState.histIdx;
+      if (hoverIdx !== undefined && hoverIdx !== null && hoverIdx >= 0 && hoverIdx < n) {
+        const hx = xForIdx(hoverIdx);
+        ctx.save();
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.moveTo(hx, pad.top);
+        ctx.lineTo(hx, pad.top + plotH);
+        ctx.stroke();
+
+        seriesDefs.forEach(s => {
+          const val = data[hoverIdx][s.key];
+          if (val === null || val === undefined || !Number.isFinite(val)) return;
+          ctx.beginPath();
+          ctx.fillStyle = s.color;
+          ctx.arc(hx, yForPct(val), 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      canvas._latestSeriesDefs = seriesDefs;
+      this.ensurePointerBinding(canvas, tooltipEl);
       return;
     }
 
-    // Historical Cohort Backtest View
+    // Historical Cohort Backtest View (Non-wrapped complete cohorts + partial post-cutoff cohorts up to 2025)
     const cohorts = simResult.historicalCohorts;
     const ages = simResult.ages;
     const n = ages.length;
@@ -538,10 +591,11 @@ class ForecasterCharts {
       ctx.fillText(this.formatCurrency(val, true), pad.left - 10, y + 4);
     }
 
-    // All historical cohorts in subtle background
+    // Complete non-wrapped historical cohorts in subtle background
+    const bgCohorts = cohorts.complete || cohorts.all;
     ctx.lineWidth = 1;
-    cohorts.all.forEach(c => {
-      ctx.strokeStyle = c.survived ? 'rgba(56, 189, 248, 0.11)' : 'rgba(248, 113, 113, 0.22)';
+    bgCohorts.forEach(c => {
+      ctx.strokeStyle = c.survived ? 'rgba(56, 189, 248, 0.12)' : 'rgba(248, 113, 113, 0.24)';
       ctx.beginPath();
       for (let i = 0; i < c.trajectory.length; i++) {
         const x = xForIdx(i);
@@ -552,7 +606,7 @@ class ForecasterCharts {
       ctx.stroke();
     });
 
-    // Highlight iconic historical cohorts (Worst, 1973 Stagflation, 2000, Median)
+    // Highlight iconic historical cohorts (Worst, 1973 Stagflation, 2000 Dot-Com to 2025, Median)
     const findCohort = (yr) => cohorts.all.find(c => c.startYear === yr);
     const highlights = [
       { cohort: cohorts.worst, color: '#ef4444', label: `Worst (${cohorts.worst.startYear})`, w: 2.8 },
@@ -573,9 +627,19 @@ class ForecasterCharts {
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
+
+      // If cohort is a partial modern cohort (e.g. 2000–2025), mark its 2025 endpoint so it is clear it stops at 2025 without wrapping
+      if (!h.cohort.isComplete && h.cohort.trajectory.length > 0) {
+        const lastIdx = h.cohort.trajectory.length - 1;
+        ctx.save();
+        ctx.beginPath();
+        ctx.fillStyle = h.color;
+        ctx.arc(xForIdx(lastIdx), yForVal(h.cohort.trajectory[lastIdx]), 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     });
 
-    // X-axis labels
     ctx.textAlign = 'center';
     const ageStep = n > 35 ? 5 : 3;
     for (let i = 0; i < n; i++) {
@@ -584,6 +648,88 @@ class ForecasterCharts {
         ctx.fillText(`Age ${ages[i]}`, xForIdx(i), height - 14);
       }
     }
+  }
+
+  ensurePointerBinding(canvas, tooltipEl) {
+    if (canvas._boundHover) return;
+    canvas._boundHover = true;
+
+    const pad = { top: 28, right: 28, bottom: 44, left: 72 };
+
+    canvas.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const curPlotW = rect.width - pad.left - pad.right;
+      const ratio = (mx - pad.left) / Math.max(1, curPlotW);
+
+      if (canvas._activeView === 'fan' && canvas._latestSim) {
+        const latestSim = canvas._latestSim;
+        const idx = Math.round(ratio * (latestSim.ages.length - 1));
+        if (idx >= 0 && idx < latestSim.ages.length) {
+          this.hoverState.fanIdx = idx;
+          this.renderFanChart(canvas, tooltipEl, latestSim, canvas._latestParams, canvas._latestOpts);
+          if (tooltipEl) {
+            const age = latestSim.ages[idx];
+            const surv = latestSim.survivalByAge[idx].toFixed(1);
+            tooltipEl.style.display = 'block';
+            const leftPos = Math.min(rect.width - 235, Math.max(12, mx + 14));
+            tooltipEl.style.left = `${leftPos}px`;
+            tooltipEl.style.top = `16px`;
+            tooltipEl.innerHTML = `
+              <div class="tt-title">Age ${age} <span class="tt-badge">${surv}% Solvent</span></div>
+              <div class="tt-row"><span class="dot dot-emerald"></span>90th Pct (Optimistic): <strong>${this.formatCurrency(latestSim.percentiles.p90[idx], false)}</strong></div>
+              <div class="tt-row"><span class="dot dot-sky"></span>75th Pct: <strong>${this.formatCurrency(latestSim.percentiles.p75[idx], false)}</strong></div>
+              <div class="tt-row"><span class="dot dot-cyan"></span>50th Pct (Median): <strong>${this.formatCurrency(latestSim.percentiles.p50[idx], false)}</strong></div>
+              <div class="tt-row"><span class="dot dot-amber"></span>25th Pct: <strong>${this.formatCurrency(latestSim.percentiles.p25[idx], false)}</strong></div>
+              <div class="tt-row"><span class="dot dot-red"></span>10th Pct (Stress): <strong>${this.formatCurrency(latestSim.percentiles.p10[idx], false)}</strong></div>
+            `;
+          }
+        }
+      } else if (
+        canvas._activeView === 'historical' &&
+        canvas._latestHistMode &&
+        canvas._latestHistMode !== 'cohorts' &&
+        canvas._latestHistData
+      ) {
+        const data = canvas._latestHistData;
+        const idx = Math.round(ratio * (data.length - 1));
+        if (idx >= 0 && idx < data.length) {
+          this.hoverState.histIdx = idx;
+          this.renderHistoricalChart(canvas, tooltipEl, canvas._latestSim, data, canvas._latestHistMode);
+          if (tooltipEl && canvas._latestSeriesDefs) {
+            const row = data[idx];
+            tooltipEl.style.display = 'block';
+            const leftPos = Math.min(rect.width - 240, Math.max(12, mx + 14));
+            tooltipEl.style.left = `${leftPos}px`;
+            tooltipEl.style.top = `16px`;
+            const rowsHtml = canvas._latestSeriesDefs.map(s => {
+              const raw = row[s.key];
+              if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) {
+                return `<div class="tt-row"><span><span class="dot" style="background:${s.color}"></span>${s.label}:</span> <strong style="color:var(--text-muted)">N/A (no verified data)</strong></div>`;
+              }
+              const v = Number(raw);
+              const sign = v > 0 ? '+' : '';
+              return `<div class="tt-row"><span><span class="dot" style="background:${s.color}"></span>${s.label}:</span> <strong>${sign}${v.toFixed(1)}%</strong></div>`;
+            }).join('');
+            tooltipEl.innerHTML = `
+              <div class="tt-title">Year ${row.year} <span class="tt-badge">Historical</span></div>
+              ${rowsHtml}
+            `;
+          }
+        }
+      }
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+      this.hoverState.fanIdx = null;
+      this.hoverState.histIdx = null;
+      if (tooltipEl) tooltipEl.style.display = 'none';
+      if (canvas._activeView === 'fan' && canvas._latestSim) {
+        this.renderFanChart(canvas, tooltipEl, canvas._latestSim, canvas._latestParams, canvas._latestOpts);
+      } else if (canvas._activeView === 'historical' && canvas._latestSim) {
+        this.renderHistoricalChart(canvas, tooltipEl, canvas._latestSim, canvas._latestHistData, canvas._latestHistMode);
+      }
+    });
   }
 }
 

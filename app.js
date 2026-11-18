@@ -355,7 +355,7 @@
           <div class="legend-item"><span class="dot dot-amber"></span>Gold Bullion Return (%)</div>
           <div class="legend-item"><span class="dot dot-silver"></span>Silver Bullion Return (%)</div>
           <div class="legend-item"><span class="dot dot-cyan"></span>Platinum Return (%)</div>
-          <div class="legend-item"><span class="dot dot-pink"></span>Crypto Return (%)</div>
+          <div class="legend-item"><span class="dot dot-pink"></span>Crypto Return (% • 2010–2025)</div>
         `;
       }
     }
@@ -416,6 +416,10 @@
       `;
     };
 
+    const cryptoRangeLabel = st.firstYears?.crypto
+      ? `Crypto (${st.firstYears.crypto}–${st.lastYears.crypto})`
+      : 'Crypto (Digital Assets)';
+
     $('macro-stats-tbody').innerHTML = `
       <tr style="background:rgba(56,189,248,0.05);">
         <td><span class="dot dot-cyan"></span><strong>Stocks / Equities (Blended)</strong></td>
@@ -442,7 +446,7 @@
       ${fmtRow('dot-gold', '↳ Gold Bullion', effGold, 'gold', true)}
       ${fmtRow('dot-silver', '↳ Silver Bullion', effSilver, 'silver', true)}
       ${fmtRow('dot-sky', '↳ Platinum', effPlat, 'platinum', true)}
-      ${fmtRow('dot-pink', 'Crypto (Digital Assets)', `${p.cryptoAllocationPct}%`, 'crypto')}
+      ${fmtRow('dot-pink', cryptoRangeLabel, `${p.cryptoAllocationPct}%`, 'crypto')}
       ${fmtRow('dot-red', 'UK CPI Inflation', 'Macro', 'inflation')}
       <tr style="background:rgba(56,189,248,0.11);font-weight:700;">
         <td>Total Blended Portfolio (Gross)</td>
@@ -492,6 +496,7 @@
     const tbody = $('modal-data-tbody');
     tbody.innerHTML = simulator.data.slice().reverse().map((row, revIdx) => {
       const idx = simulator.data.length - 1 - revIdx;
+      const cryptoVal = (row.crypto === null || row.crypto === undefined) ? '' : row.crypto;
       return `
         <tr data-idx="${idx}">
           <td><input type="number" class="tbl-input" data-field="year" value="${row.year}" /></td>
@@ -504,7 +509,7 @@
           <td><input type="number" step="0.1" class="tbl-input" data-field="gold" value="${row.gold}" /></td>
           <td><input type="number" step="0.1" class="tbl-input" data-field="silver" value="${row.silver}" /></td>
           <td><input type="number" step="0.1" class="tbl-input" data-field="platinum" value="${row.platinum}" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="crypto" value="${row.crypto}" /></td>
+          <td><input type="number" step="0.1" class="tbl-input" data-field="crypto" value="${cryptoVal}" placeholder="N/A (pre-2010)" /></td>
           <td><input type="number" step="0.1" class="tbl-input" data-field="inflation" value="${row.inflation}" /></td>
         </tr>
       `;
@@ -528,7 +533,7 @@
     ];
     const lines = [headers.join(',')];
     simulator.data.forEach(row => {
-      lines.push(headers.map(h => row[h]).join(','));
+      lines.push(headers.map(h => (row[h] === null || row[h] === undefined ? '' : row[h])).join(','));
     });
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -643,6 +648,12 @@
       const rows = Array.from($('modal-data-tbody').querySelectorAll('tr'));
       const updated = rows.map(tr => {
         const getVal = (f) => Number(tr.querySelector(`[data-field="${f}"]`).value) || 0;
+        const getNullableVal = (f) => {
+          const raw = tr.querySelector(`[data-field="${f}"]`).value.trim();
+          if (raw === '' || raw.toLowerCase() === 'null' || raw.toLowerCase() === 'n/a') return null;
+          const n = Number(raw);
+          return Number.isFinite(n) ? n : null;
+        };
         return {
           year: getVal('year'),
           usEquity: getVal('usEquity'),
@@ -654,7 +665,7 @@
           gold: getVal('gold'),
           silver: getVal('silver'),
           platinum: getVal('platinum'),
-          crypto: getVal('crypto'),
+          crypto: getNullableVal('crypto'),
           inflation: getVal('inflation')
         };
       });
@@ -684,10 +695,17 @@
         const text = String(evt.target.result || '');
         const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         const parsed = [];
+        const parseNullable = (s) => {
+          const t = String(s ?? '').trim();
+          if (t === '' || t.toLowerCase() === 'null' || t.toLowerCase() === 'n/a') return null;
+          const n = Number(t);
+          return Number.isFinite(n) ? n : null;
+        };
         lines.forEach((line, idx) => {
           if (idx === 0 && /[a-zA-Z]/.test(line)) return; // skip header
-          const parts = line.split(',').map(s => Number(s.trim()));
-          if (parts.length >= 12 && !Number.isNaN(parts[0])) {
+          const rawParts = line.split(',');
+          const parts = rawParts.map(s => Number(s.trim()));
+          if (rawParts.length >= 12 && !Number.isNaN(parts[0])) {
             parsed.push({
               year: parts[0],
               usEquity: parts[1],
@@ -699,10 +717,10 @@
               gold: parts[7],
               silver: parts[8],
               platinum: parts[9],
-              crypto: parts[10],
+              crypto: parseNullable(rawParts[10]),
               inflation: parts[11]
             });
-          } else if (parts.length >= 5 && !Number.isNaN(parts[0])) {
+          } else if (rawParts.length >= 5 && !Number.isNaN(parts[0])) {
             parsed.push({
               year: parts[0],
               equity: parts[1],

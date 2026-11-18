@@ -482,11 +482,21 @@ class ForecasterCharts {
         ctx.beginPath();
         ctx.strokeStyle = s.color;
         ctx.lineWidth = s.width;
+        let started = false;
         for (let i = 0; i < n; i++) {
+          const rawVal = data[i][s.key];
+          if (rawVal === null || rawVal === undefined || !Number.isFinite(rawVal)) {
+            started = false;
+            continue;
+          }
           const x = xForIdx(i);
-          const y = yForPct(data[i][s.key]);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+          const y = yForPct(rawVal);
+          if (!started) {
+            ctx.moveTo(x, y);
+            started = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
         }
         ctx.stroke();
       });
@@ -505,6 +515,7 @@ class ForecasterCharts {
 
         seriesDefs.forEach(s => {
           const val = data[hoverIdx][s.key];
+          if (val === null || val === undefined || !Number.isFinite(val)) return;
           ctx.beginPath();
           ctx.fillStyle = s.color;
           ctx.arc(hx, yForPct(val), 4, 0, Math.PI * 2);
@@ -650,7 +661,11 @@ class ForecasterCharts {
             tooltipEl.style.left = `${leftPos}px`;
             tooltipEl.style.top = `16px`;
             const rowsHtml = canvas._latestSeriesDefs.map(s => {
-              const v = Number(row[s.key]);
+              const raw = row[s.key];
+              if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) {
+                return `<div class="tt-row"><span><span class="dot" style="background:${s.color}"></span>${s.label}:</span> <strong style="color:var(--text-muted)">N/A (pre-2010)</strong></div>`;
+              }
+              const v = Number(raw);
               const sign = v > 0 ? '+' : '';
               return `<div class="tt-row"><span><span class="dot" style="background:${s.color}"></span>${s.label}:</span> <strong>${sign}${v.toFixed(1)}%</strong></div>`;
             }).join('');

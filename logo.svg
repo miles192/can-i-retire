@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#090d16" />
+    </radialGradient>
+    <linearGradient id="qGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7dd3fc" />
+      <stop offset="45%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+    <linearGradient id="skinGrad" x1="25%" y1="10%" x2="75%" y2="95%">
+      <stop offset="0%" stop-color="#fde0c8" />
+      <stop offset="55%" stop-color="#f5bfa0" />
+      <stop offset="100%" stop-color="#e09f7d" />
+    </linearGradient>
+    <filter id="dropShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#000000" flood-opacity="0.55" />
+    </filter>
+    <filter id="qGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#38bdf8" flood-opacity="0.45" />
+    </filter>
+  </defs>
+
+  <!-- Rounded Badge Background -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bgGlow)" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="2.5" />
+
+  <!-- BIG QUESTION MARK IN MAIN COLOR (#38bdf8) -->
+  <g filter="url(#qGlow)">
+    <!-- Question Mark Hook & Stem -->
+    <path d="M 33 40
+             C 33 17, 56 10, 72 13
+             C 92 16, 103 31, 99 49
+             C 95 64, 73 68, 68 82
+             L 68 89"
+          fill="none"
+          stroke="url(#qGrad)"
+          stroke-width="20"
+          stroke-linecap="round"
+          stroke-linejoin="round" />
+    <!-- Question Mark Bottom Dot -->
+    <circle cx="66" cy="111" r="10.5" fill="url(#qGrad)" />
+  </g>
+
+  <!-- OVERLAID CARTOON LATE-50s BALD GUY WITH WRINKLES & ROUND GLASSES -->
+  <g filter="url(#dropShadow)" transform="translate(0, 2)">
+    <!-- Side grey hair tufts (late-50s silver temples) -->
+    <path d="M 31 59 C 26 55, 26 47, 32 45 C 31 50, 32 55, 34 59 Z" fill="#cbd5e1" stroke="#475569" stroke-width="1.5" />
+    <path d="M 89 59 C 94 55, 94 47, 88 45 C 89 50, 88 55, 86 59 Z" fill="#cbd5e1" stroke="#475569" stroke-width="1.5" />
+
+    <!-- Ears -->
+    <ellipse cx="31" cy="64" rx="5.5" ry="8.5" fill="url(#skinGrad)" stroke="#7c4a32" stroke-width="2" />
+    <path d="M 30 61 C 28 63, 28 66, 31 67" fill="none" stroke="#9a5b3e" stroke-width="1.5" stroke-linecap="round" />
+    <ellipse cx="89" cy="64" rx="5.5" ry="8.5" fill="url(#skinGrad)" stroke="#7c4a32" stroke-width="2" />
+    <path d="M 90 61 C 92 63, 92 66, 89 67" fill="none" stroke="#9a5b3e" stroke-width="1.5" stroke-linecap="round" />
+
+    <!-- Bald Head Dome & Jaw (Late 50s shape) -->
+    <path d="M 34 56
+             C 33 34, 46 25, 60 25
+             C 74 25, 87 34, 86 56
+             C 86 76, 77 92, 60 92
+             C 43 92, 34 76, 34 56 Z"
+          fill="url(#skinGrad)"
+          stroke="#6b3e26"
+          stroke-width="2.4" />
+
+    <!-- Shiny Bald Head Highlight -->
+    <path d="M 46 33 C 51 29, 60 28, 67 31" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-opacity="0.65" />
+    <circle cx="42" cy="37" r="1.8" fill="#ffffff" fill-opacity="0.6" />
+
+    <!-- Forehead Wrinkles (expressive late-50s worry/pondering lines) -->
+    <path d="M 44 39 Q 60 36 76 39" fill="none" stroke="#9a5b3e" stroke-width="1.7" stroke-linecap="round" opacity="0.85" />
+    <path d="M 42 43.5 Q 60 40.5 78 43.5" fill="none" stroke="#9a5b3e" stroke-width="1.7" stroke-linecap="round" opacity="0.85" />
+    <path d="M 47 47.5 Q 60 45.5 73 47.5" fill="none" stroke="#9a5b3e" stroke-width="1.5" stroke-linecap="round" opacity="0.75" />
+
+    <!-- Crow's Feet Wrinkles at outer eyes -->
+    <path d="M 36 58 L 39 60 M 35 61 L 39 61.5 M 36 64 L 39 63" stroke="#9a5b3e" stroke-width="1.3" stroke-linecap="round" />
+    <path d="M 84 58 L 81 60 M 85 61 L 81 61.5 M 84 64 L 81 63" stroke="#9a5b3e" stroke-width="1.3" stroke-linecap="round" />
+
+    <!-- Salt & Pepper Bushy Eyebrows (one slightly raised questioning) -->
+    <path d="M 40 52 Q 48 48 55 52" fill="none" stroke="#94a3b8" stroke-width="3.8" stroke-linecap="round" />
+    <path d="M 65 51 Q 73 46.5 80 51" fill="none" stroke="#94a3b8" stroke-width="3.8" stroke-linecap="round" />
+    <path d="M 40 52 Q 48 48 55 52" fill="none" stroke="#475569" stroke-width="1.6" stroke-linecap="round" />
+    <path d="M 65 51 Q 73 46.5 80 51" fill="none" stroke="#475569" stroke-width="1.6" stroke-linecap="round" />
+
+    <!-- Under-eye bags / late-50s creases -->
+    <path d="M 43 66 Q 49 69 55 66" fill="none" stroke="#b06d4f" stroke-width="1.4" stroke-linecap="round" opacity="0.8" />
+    <path d="M 65 66 Q 71 69 77 66" fill="none" stroke="#b06d4f" stroke-width="1.4" stroke-linecap="round" opacity="0.8" />
+
+    <!-- ROUND GLASSES (Classic tortoise/dark slate frames with lens tint & glare) -->
+    <!-- Temple arms -->
+    <path d="M 33 59 L 38 60" stroke="#1e293b" stroke-width="2.6" stroke-linecap="round" />
+    <path d="M 82 60 L 87 59" stroke="#1e293b" stroke-width="2.6" stroke-linecap="round" />
+
+    <!-- Left Round Lens -->
+    <circle cx="48.5" cy="60.5" r="10.2" fill="#e0f2fe" fill-opacity="0.35" stroke="#1e293b" stroke-width="3.2" />
+    <circle cx="48.5" cy="60.5" r="10.2" fill="none" stroke="#38bdf8" stroke-width="0.9" stroke-opacity="0.55" />
+
+    <!-- Right Round Lens -->
+    <circle cx="71.5" cy="60.5" r="10.2" fill="#e0f2fe" fill-opacity="0.35" stroke="#1e293b" stroke-width="3.2" />
+    <circle cx="71.5" cy="60.5" r="10.2" fill="none" stroke="#38bdf8" stroke-width="0.9" stroke-opacity="0.55" />
+
+    <!-- Glasses Bridge -->
+    <path d="M 58.5 59.5 Q 60 57 61.5 59.5" fill="none" stroke="#1e293b" stroke-width="3" stroke-linecap="round" />
+
+    <!-- Eyes inside glasses (looking slightly up at the question mark) -->
+    <circle cx="49" cy="60" r="2.7" fill="#0f172a" />
+    <circle cx="48.2" cy="59" r="0.9" fill="#ffffff" />
+    <circle cx="72" cy="60" r="2.7" fill="#0f172a" />
+    <circle cx="71.2" cy="59" r="0.9" fill="#ffffff" />
+
+    <!-- Lens reflection glints -->
+    <path d="M 42 55 L 45 52" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity="0.75" />
+    <path d="M 65 55 L 68 52" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity="0.75" />
+
+    <!-- Prominent Cartoon Nose -->
+    <path d="M 60 60 C 59 66, 56 71, 58 73.5 C 60 75.5, 64 74.5, 64.5 72"
+          fill="url(#skinGrad)"
+          stroke="#7c4a32"
+          stroke-width="2"
+          stroke-linecap="round" />
+
+    <!-- Nasolabial Smile/Worry Fold Wrinkles (Cheek creases) -->
+    <path d="M 52 71 C 48 75, 46 80, 47 83" fill="none" stroke="#9a5b3e" stroke-width="1.7" stroke-linecap="round" />
+    <path d="M 68 71 C 72 75, 74 80, 73 83" fill="none" stroke="#9a5b3e" stroke-width="1.7" stroke-linecap="round" />
+
+    <!-- Subtle Late-50s 5-o'clock Stubble / Chin Shadow -->
+    <path d="M 45 77 C 46 88, 74 88, 75 77 C 71 84, 49 84, 45 77 Z" fill="#94a3b8" fill-opacity="0.25" />
+
+    <!-- Pondering / Half-Skeptical Cartoon Mouth -->
+    <path d="M 51 80.5 Q 60 78.5 68 81.5" fill="none" stroke="#6b3e26" stroke-width="2.4" stroke-linecap="round" />
+    <!-- Chin dimple wrinkle -->
+    <path d="M 57.5 86 Q 60 84.5 62.5 86" fill="none" stroke="#9a5b3e" stroke-width="1.5" stroke-linecap="round" />
+  </g>
+</svg>

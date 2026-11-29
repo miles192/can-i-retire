@@ -1,15 +1,30 @@
 // Main Application Controller for Retirement Forecaster
 
 (function () {
-  const simulator = new window.RetirementSimulator(window.HISTORICAL_DATA_DEFAULT);
-  const charts = new window.ForecasterCharts();
+  const registry = window.HistoricalDatasetRegistry;
+  let activePlugin = registry.getDefault();
+  const simulator = new window.RetirementSimulator(activePlugin);
+  const charts = new window.ForecasterCharts(activePlugin);
+
+  function buildDefaultEquityWeights(plugin) {
+    const weights = {};
+    plugin.equityMarkets.forEach(m => {
+      weights[m.key] = m.defaultWeight;
+    });
+    return weights;
+  }
 
   const state = {
+    datasetId: activePlugin.id,
     activeTab: 'fan', // 'fan' | 'survival' | 'cashflow' | 'historical'
     cashflowMode: 'median', // 'median' | 'p10'
-    historicalMode: 'cohorts', // 'cohorts' | 'equities' | 'uk_macro' | 'commodities_crypto'
+    historicalMode: 'cohorts', // 'cohorts' | 'equities' | 'macro' | 'commodities_crypto'
     showSpaghetti: true,
     seed: 20261116,
+    equityWeightsByDataset: {
+      [activePlugin.id]: buildDefaultEquityWeights(activePlugin)
+    },
+    customDataByDataset: {},
     params: {
       currentAge: 58,
       retirementAge: 62,
@@ -19,9 +34,9 @@
       desiredSpend: 38000,
       spendStepDownAge: 80,
       spendStepDownPct: 15,
-      statePensionAge: 67,
-      statePensionAmount: 11500,
-      tripleLock: true,
+      statePensionAge: activePlugin.publicPension?.defaultAge ?? 67,
+      statePensionAmount: activePlugin.publicPension?.defaultAmount ?? 11500,
+      tripleLock: activePlugin.publicPension?.escalation?.defaultChecked ?? true,
       // Top-level Asset Class Weights (sum = 100%)
       equityAllocationPct: 55,
       giltsAllocationPct: 15,
@@ -29,10 +44,8 @@
       propertyAllocationPct: 15,
       commoditiesAllocationPct: 8,
       cryptoAllocationPct: 2,
-      // Regional Share Weights (% of Stocks, sum = 100%)
-      usEquityWeightPct: 50,
-      ukEquityWeightPct: 25,
-      globalEquityWeightPct: 25,
+      // Regional Share Weights (% of Stocks, sum = 100%, keyed by active plugin's equityMarkets)
+      equityWeights: buildDefaultEquityWeights(activePlugin),
       // Precious Metal Commodity Weights (% of Commodities, sum = 100%)
       goldWeightPct: 60,
       silverWeightPct: 25,
@@ -97,24 +110,237 @@
     }
   }
 
+  // Render the header Dataset Switcher dynamically from all registered plugins
+  function renderDatasetSwitcher() {
+    const container = $('dataset-switcher');
+    if (!container) return;
+    const plugins = registry.getAll();
+
+    if (plugins.length <= 4) {
+      container.innerHTML = `
+        <span class="dataset-switcher-label">Dataset</span>
+        ${plugins.map(pl => `
+          <button
+            type="button"
+            class="dataset-pill ${pl.id === activePlugin.id ? 'active' : ''}"
+            data-dataset-id="${pl.id}"
+            title="Switch historical dataset to ${pl.name}"
+            aria-pressed="${pl.id === activePlugin.id ? 'true' : 'false'}"
+          >${pl.flag || ''} ${pl.shortName}</button>
+        `).join('')}
+      `;
+      container.querySelectorAll('[data-dataset-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.getAttribute('data-dataset-id');
+          if (targetId && targetId !== activePlugin.id) {
+            applyDatasetPlugin(targetId);
+          }
+        });
+      });
+    } else {
+      container.innerHTML = `
+        <span class="dataset-switcher-label">Dataset</span>
+        <select id="select-dataset-plugin" class="dataset-select" aria-label="Historical Dataset Region">
+          ${plugins.map(pl => `
+            <option value="${pl.id}" ${pl.id === activePlugin.id ? 'selected' : ''}>
+              ${pl.flag ? pl.flag + ' ' : ''}${pl.name}
+            </option>
+          `).join('')}
+        </select>
+      `;
+      $('select-dataset-plugin').addEventListener('change', (e) => {
+        applyDatasetPlugin(e.target.value);
+      });
+    }
+  }
+
+  // Dynamically render Equity Region sliders for the active plugin's equityMarkets
+  function renderEquityRegionControls() {
+    const barEl = $('equity-region-bar');
+    const slidersEl = $('equity-region-sliders');
+    if (!barEl || !slidersEl) return;
+
+    const weights = state.params.equityWeights;
+    const mkts = activePlugin.equityMarkets;
+
+    barEl.innerHTML = mkts.map(m => {
+      const w = weights[m.key] ?? m.defaultWeight;
+      const segClass = m.segClass || '';
+      const bgStyle = segClass ? '' : `background:${m.color || '#38bdf8'};`;
+      return `<div class="${segClass}" id="alloc-seg-eq-${m.key}" style="width:${w}%;${bgStyle}" title="${m.label}"></div>`;
+    }).join('');
+
+    slidersEl.innerHTML = mkts.map(m => {
+      const w = weights[m.key] ?? m.defaultWeight;
+      const dotHtml = m.dotClass
+        ? `<span class="dot ${m.dotClass}"></span>`
+        : `<span class="dot" style="background:${m.color || '#38bdf8'}"></span>`;
+      return `
+        <div class="field-group">
+          <label class="field-label" for="input-eq-mkt-${m.key}">
+            <span>${dotHtml}${m.label}</span>
+            <span class="field-val" id="val-eq-mkt-${m.key}">${w}%</span>
+          </label>
+          <input type="range" id="input-eq-mkt-${m.key}" data-eq-mkt="${m.key}" value="${w}" min="0" max="100" step="5" />
+        </div>
+      `;
+    }).join('');
+
+    slidersEl.querySelectorAll('[data-eq-mkt]').forEach(input => {
+      input.addEventListener('input', () => {
+        syncRegionSliders(input.getAttribute('data-eq-mkt'));
+        runAndRefresh();
+      });
+    });
+
+    updateSubBreakdownLabels();
+  }
+
+  // Dynamically render Stress Scenario pills for the active plugin
+  function renderStressPills() {
+    const container = $('stress-pills-container');
+    if (!container) return;
+    const scenarios = Object.values(activePlugin.stressScenarios || {});
+    if (!activePlugin.stressScenarios[state.params.stressScenario]) {
+      state.params.stressScenario = 'baseline';
+    }
+
+    container.innerHTML = scenarios.map(sc => {
+      const isActive = sc.id === state.params.stressScenario;
+      const cls = isActive ? (sc.id === 'baseline' ? 'active' : 'active-danger') : '';
+      return `<button type="button" class="stress-pill ${cls}" data-stress="${sc.id}">${sc.pillLabel || sc.name}</button>`;
+    }).join('');
+
+    const activeScenario = activePlugin.stressScenarios[state.params.stressScenario] || scenarios[0];
+    if ($('stress-desc') && activeScenario) {
+      $('stress-desc').textContent = activeScenario.description;
+    }
+
+    container.querySelectorAll('[data-stress]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        container.querySelectorAll('[data-stress]').forEach(b => {
+          b.classList.remove('active', 'active-danger');
+        });
+        const sId = btn.getAttribute('data-stress');
+        state.params.stressScenario = sId;
+        btn.classList.add(sId === 'baseline' ? 'active' : 'active-danger');
+        $('stress-desc').textContent = activePlugin.stressScenarios[sId].description;
+        runAndRefresh();
+      });
+    });
+  }
+
+  // Apply a dataset plugin across UI labels, simulator, charts, equity region controls, and stress pills
+  function applyDatasetPlugin(pluginId, { isInitial = false } = {}) {
+    const prevPlugin = activePlugin;
+    const nextPlugin = registry.get(pluginId);
+    if (!nextPlugin) return;
+
+    activePlugin = nextPlugin;
+    state.datasetId = nextPlugin.id;
+
+    // Restore or initialize per-dataset equity weights
+    if (!state.equityWeightsByDataset[nextPlugin.id]) {
+      state.equityWeightsByDataset[nextPlugin.id] = buildDefaultEquityWeights(nextPlugin);
+    }
+    state.params.equityWeights = { ...state.equityWeightsByDataset[nextPlugin.id] };
+
+    // Update simulator & charts with new dataset plugin
+    simulator.setDataset(nextPlugin, state.customDataByDataset[nextPlugin.id] || null);
+    charts.setDataset(nextPlugin);
+
+    // Update header & global currency symbols
+    const sym = nextPlugin.currency.symbol;
+    if ($('brand-subtitle')) $('brand-subtitle').textContent = nextPlugin.subtitle;
+    if ($('btn-open-data-label')) {
+      $('btn-open-data-label').textContent = `📊 ${nextPlugin.shortName} Data Manager (${simulator.data[0].year}–${simulator.data[simulator.data.length - 1].year})`;
+    }
+    document.querySelectorAll('.currency-sym').forEach(el => { el.textContent = sym; });
+
+    // Update Section 3 macro asset labels
+    const ma = nextPlugin.macroAssets;
+    if ($('label-gov-bonds')) $('label-gov-bonds').textContent = ma.govBonds.label;
+    if ($('label-cash-interest')) $('label-cash-interest').textContent = ma.cashInterest.label;
+    if ($('label-housing')) $('label-housing').textContent = ma.housing.label;
+    if ($('label-prop-yield')) $('label-prop-yield').textContent = ma.housing.yieldLabel;
+    if ($('alloc-seg-gilts')) $('alloc-seg-gilts').title = ma.govBonds.shortLabel;
+    if ($('alloc-seg-cash')) $('alloc-seg-cash').title = ma.cashInterest.shortLabel;
+    if ($('alloc-seg-prop')) $('alloc-seg-prop').title = ma.housing.shortLabel;
+
+    // Update Section 4 public pension / Social Security labels & defaults
+    const pp = nextPlugin.publicPension;
+    if ($('section-pension-title')) $('section-pension-title').textContent = pp.sectionTitle;
+    if ($('label-sp-age')) $('label-sp-age').textContent = pp.ageLabel;
+    if ($('label-sp-amount')) {
+      $('label-sp-amount').innerHTML = `${pp.amountLabel} (<span class="currency-sym">${sym}</span>/yr)`;
+    }
+
+    // If user hasn't customized the public pension amount away from previous plugin's default, switch to new default
+    const curSpAmt = readNum('input-sp-amount', prevPlugin.publicPension.defaultAmount);
+    if (!isInitial && curSpAmt === prevPlugin.publicPension.defaultAmount) {
+      $('input-sp-amount').value = pp.defaultAmount;
+    } else if (isInitial) {
+      $('input-sp-amount').value = pp.defaultAmount;
+    }
+
+    // Escalation checkbox (e.g. UK Triple-Lock) vs static note (e.g. US Social Security COLA)
+    const esc = pp.escalation || {};
+    const tlRow = $('triple-lock-row');
+    const tlInput = $('input-triple-lock');
+    const tlLabel = $('label-triple-lock');
+    const escNote = $('pension-escalation-note');
+    if (esc.hasBonusFloor) {
+      if (tlRow) tlRow.style.display = 'flex';
+      if (tlLabel) tlLabel.textContent = esc.checkboxLabel;
+      if (tlInput) tlInput.checked = Boolean(esc.defaultChecked);
+      if (escNote) escNote.style.display = 'none';
+    } else {
+      if (tlRow) tlRow.style.display = 'none';
+      if (tlInput) tlInput.checked = false;
+      if (escNote) {
+        escNote.textContent = esc.staticNote || '';
+        escNote.style.display = esc.staticNote ? 'block' : 'none';
+      }
+    }
+
+    // Update Chart tab & Calibration table & Modal headings
+    if ($('tab-cashflow-btn')) {
+      $('tab-cashflow-btn').textContent = `${nextPlugin.ui?.cashflowTabIcon || '💷'} Annual Income & Drawdown`;
+    }
+    if ($('calibration-table-title')) {
+      $('calibration-table-title').textContent = `${nextPlugin.shortName} Historical Dataset Calibration (${simulator.data[0].year}–${simulator.data[simulator.data.length - 1].year})`;
+    }
+    if ($('modal-title')) $('modal-title').textContent = nextPlugin.ui?.modalTitle || `${nextPlugin.name} Historical Dataset`;
+    if ($('modal-desc')) $('modal-desc').textContent = nextPlugin.ui?.modalDescription || '';
+
+    renderDatasetSwitcher();
+    renderEquityRegionControls();
+    renderStressPills();
+
+    if (!isInitial) {
+      runAndRefresh();
+    }
+  }
+
   function updateSubBreakdownLabels() {
     const p = state.params;
     const eqShare = p.equityAllocationPct / 100;
     const commShare = p.commoditiesAllocationPct / 100;
 
-    // Regional Share labels
-    const effUs = (p.usEquityWeightPct * eqShare).toFixed(1);
-    const effUk = (p.ukEquityWeightPct * eqShare).toFixed(1);
-    const effGl = (p.globalEquityWeightPct * eqShare).toFixed(1);
-
-    $('val-us-eq-weight').innerHTML = `${p.usEquityWeightPct}% <small class="eff-pct">(${effUs}% pot)</small>`;
-    $('val-uk-eq-weight').innerHTML = `${p.ukEquityWeightPct}% <small class="eff-pct">(${effUk}% pot)</small>`;
-    $('val-global-eq-weight').innerHTML = `${p.globalEquityWeightPct}% <small class="eff-pct">(${effGl}% pot)</small>`;
-    $('val-eq-region-summary').textContent = `US ${p.usEquityWeightPct} / UK ${p.ukEquityWeightPct} / GL ${p.globalEquityWeightPct}`;
-
-    $('alloc-seg-us').style.width = `${p.usEquityWeightPct}%`;
-    $('alloc-seg-uk').style.width = `${p.ukEquityWeightPct}%`;
-    $('alloc-seg-global').style.width = `${p.globalEquityWeightPct}%`;
+    // Dynamic Regional Share labels
+    const summaryParts = [];
+    activePlugin.equityMarkets.forEach(m => {
+      const w = p.equityWeights[m.key] ?? m.defaultWeight;
+      const eff = (w * eqShare).toFixed(1);
+      const valEl = $(`val-eq-mkt-${m.key}`);
+      const segEl = $(`alloc-seg-eq-${m.key}`);
+      if (valEl) valEl.innerHTML = `${w}% <small class="eff-pct">(${eff}% pot)</small>`;
+      if (segEl) segEl.style.width = `${w}%`;
+      summaryParts.push(`${m.shortLabel} ${w}`);
+    });
+    if ($('val-eq-region-summary')) {
+      $('val-eq-region-summary').textContent = summaryParts.join(' / ');
+    }
 
     // Precious Metal Commodity labels
     const effGold = (p.goldWeightPct * commShare).toFixed(1);
@@ -157,11 +383,14 @@
   }
 
   function syncRegionSliders(changedKey) {
-    const items = [
-      { key: 'us', inputId: 'input-us-eq-weight', paramKey: 'usEquityWeightPct', val: Number($('input-us-eq-weight').value) },
-      { key: 'uk', inputId: 'input-uk-eq-weight', paramKey: 'ukEquityWeightPct', val: Number($('input-uk-eq-weight').value) },
-      { key: 'global', inputId: 'input-global-eq-weight', paramKey: 'globalEquityWeightPct', val: Number($('input-global-eq-weight').value) }
-    ];
+    const items = activePlugin.equityMarkets.map(m => {
+      const inputEl = $(`input-eq-mkt-${m.key}`);
+      return {
+        key: m.key,
+        inputEl,
+        val: inputEl ? Number(inputEl.value) : (state.params.equityWeights[m.key] ?? m.defaultWeight)
+      };
+    });
 
     const total = items.reduce((a, b) => a + b.val, 0);
     if (total !== 100) {
@@ -169,9 +398,10 @@
     }
 
     items.forEach(it => {
-      $(it.inputId).value = it.val;
-      state.params[it.paramKey] = it.val;
+      if (it.inputEl) it.inputEl.value = it.val;
+      state.params.equityWeights[it.key] = it.val;
     });
+    state.equityWeightsByDataset[activePlugin.id] = { ...state.params.equityWeights };
 
     updateSubBreakdownLabels();
   }
@@ -209,9 +439,9 @@
     p.spendStepDownAge = Math.max(p.retirementAge, readNum('input-stepdown-age', 80));
     p.spendStepDownPct = Math.min(80, Math.max(0, readNum('input-stepdown-pct', 15)));
 
-    p.statePensionAge = Math.min(85, Math.max(55, readNum('input-sp-age', 67)));
-    p.statePensionAmount = Math.max(0, readNum('input-sp-amount', 11500));
-    p.tripleLock = $('input-triple-lock').checked;
+    p.statePensionAge = Math.min(85, Math.max(55, readNum('input-sp-age', activePlugin.publicPension?.defaultAge ?? 67)));
+    p.statePensionAmount = Math.max(0, readNum('input-sp-amount', activePlugin.publicPension?.defaultAmount ?? 11500));
+    p.tripleLock = Boolean(activePlugin.publicPension?.escalation?.hasBonusFloor && $('input-triple-lock')?.checked);
 
     p.propertyYieldPct = Math.max(0, readNum('input-prop-yield', 2.5));
     p.downsizeAge = readNum('input-downsize-age', 75);
@@ -320,18 +550,21 @@
       const taxLegend = state.params.withdrawalTaxPct > 0
         ? `<div class="legend-item"><span class="dot dot-amber"></span>Pot Withdrawal Tax (${state.params.withdrawalTaxPct}%)</div>`
         : '';
+      const pensionLegend = activePlugin.publicPension?.legendLabel || 'State Pension Income';
       legendEl.innerHTML = `
-        <div class="legend-item"><span class="dot dot-violet"></span>State Pension Income</div>
+        <div class="legend-item"><span class="dot dot-violet"></span>${pensionLegend}</div>
         <div class="legend-item"><span class="dot dot-cyan"></span>Net Pension Pot Drawdown</div>
         ${taxLegend}
         <div class="legend-item"><span class="dot dot-red"></span>Unmet Spending Shortfall (Pot Exhausted)</div>
       `;
     } else if (state.activeTab === 'historical') {
+      const ui = activePlugin.ui || {};
+      const ma = activePlugin.macroAssets;
       subControlsEl.innerHTML = `
         <div class="stress-pills">
           <button class="stress-pill ${state.historicalMode === 'cohorts' ? 'active' : ''}" data-hmode="cohorts">Cohort Backtest</button>
-          <button class="stress-pill ${state.historicalMode === 'equities' ? 'active' : ''}" data-hmode="equities">Shares (US / UK / Global)</button>
-          <button class="stress-pill ${state.historicalMode === 'uk_macro' ? 'active' : ''}" data-hmode="uk_macro">UK Interest, Gilts &amp; Housing</button>
+          <button class="stress-pill ${state.historicalMode === 'equities' ? 'active' : ''}" data-hmode="equities">${ui.equitiesChartTab || 'Shares'}</button>
+          <button class="stress-pill ${state.historicalMode === 'macro' ? 'active' : ''}" data-hmode="macro">${ui.macroChartTab || 'Macro & Housing'}</button>
           <button class="stress-pill ${state.historicalMode === 'commodities_crypto' ? 'active' : ''}" data-hmode="commodities_crypto">Gold, Silver, Platinum &amp; Crypto</button>
         </div>
       `;
@@ -353,17 +586,18 @@
           <div class="legend-item"><span style="color:var(--accent-emerald);font-weight:700;">${c.completeCount} Complete Cohorts (${c.firstStartYear}–${c.lastCompleteStartYear}): ${c.historicalSuccessRate.toFixed(1)}% Survival</span></div>
         `;
       } else if (state.historicalMode === 'equities') {
+        legendEl.innerHTML = activePlugin.equityMarkets.map(m => {
+          const dotHtml = m.dotClass
+            ? `<span class="dot ${m.dotClass}"></span>`
+            : `<span class="dot" style="background:${m.color || '#38bdf8'}"></span>`;
+          return `<div class="legend-item">${dotHtml}${m.legendLabel || m.label}</div>`;
+        }).join('');
+      } else if (state.historicalMode === 'macro') {
         legendEl.innerHTML = `
-          <div class="legend-item"><span class="dot dot-cyan"></span>US Shares (S&amp;P 500 Total Return • 1928–2025)</div>
-          <div class="legend-item"><span class="dot dot-emerald"></span>UK Shares (FT 30 / FTSE All-Share • 1970–2025)</div>
-          <div class="legend-item"><span class="dot dot-violet"></span>Global Shares (MSCI World Total Return • 1970–2025)</div>
-        `;
-      } else if (state.historicalMode === 'uk_macro') {
-        legendEl.innerHTML = `
-          <div class="legend-item"><span class="dot dot-emerald"></span>UK Housing (Nationwide HPI • 1953–2025)</div>
-          <div class="legend-item"><span class="dot dot-cyan"></span>UK Gilts Total Return (FTSE Actuaries • 2007–2025)</div>
-          <div class="legend-item"><span class="dot dot-amber"></span>UK BoE Official Bank Rate (1928–2025)</div>
-          <div class="legend-item"><span class="dot dot-red"></span>UK ONS Inflation (1928–2025)</div>
+          <div class="legend-item"><span class="dot dot-emerald"></span>${ma.housing.legendLabel}</div>
+          <div class="legend-item"><span class="dot dot-cyan"></span>${ma.govBonds.legendLabel}</div>
+          <div class="legend-item"><span class="dot dot-amber"></span>${ma.cashInterest.legendLabel}</div>
+          <div class="legend-item"><span class="dot dot-red"></span>${ma.inflation.legendLabel}</div>
         `;
       } else if (state.historicalMode === 'commodities_crypto') {
         legendEl.innerHTML = `
@@ -398,20 +632,17 @@
     const st = simulator.stats;
     const p = state.params;
     const bs = res.blendedStats;
+    const ma = activePlugin.macroAssets;
 
     const eqShare = p.equityAllocationPct / 100;
     const commShare = p.commoditiesAllocationPct / 100;
-
-    const effUs = (p.usEquityWeightPct * eqShare).toFixed(1) + '%';
-    const effUk = (p.ukEquityWeightPct * eqShare).toFixed(1) + '%';
-    const effGl = (p.globalEquityWeightPct * eqShare).toFixed(1) + '%';
 
     const effGold = (p.goldWeightPct * commShare).toFixed(1) + '%';
     const effSilver = (p.silverWeightPct * commShare).toFixed(1) + '%';
     const effPlat = (p.platinumWeightPct * commShare).toFixed(1) + '%';
 
     const baseFirstYr = simulator.data[0]?.year || 1928;
-    const fmtRow = (dotClass, label, wtStr, key, isSub = false) => {
+    const fmtRow = (dotSpec, label, wtStr, key, isSub = false) => {
       const m = st.means[key];
       const gm = st.geoMeans?.[key] ?? m;
       const sd = st.stds[key];
@@ -426,9 +657,12 @@
         : '';
       const rowStyle = isSub ? 'color:var(--text-secondary);font-size:0.77rem;' : '';
       const indent = isSub ? 'padding-left:16px;' : '';
+      const dotHtml = dotSpec.startsWith('dot-')
+        ? `<span class="dot ${dotSpec}"></span>`
+        : `<span class="dot" style="background:${dotSpec}"></span>`;
       return `
         <tr style="${rowStyle}">
-          <td style="${indent}"><span class="dot ${dotClass}"></span>${label}${rangeBadge}</td>
+          <td style="${indent}">${dotHtml}${label}${rangeBadge}</td>
           <td>${wtStr}</td>
           <td title="Arithmetic: ${m.toFixed(2)}% | Geometric CAGR: ${gm.toFixed(2)}%">${m.toFixed(1)}% <small style="color:var(--text-muted)">/ ${gm.toFixed(1)}%</small></td>
           <td>${sd.toFixed(2)}%</td>
@@ -437,6 +671,12 @@
         </tr>
       `;
     };
+
+    const equitySubRows = activePlugin.equityMarkets.map(mkt => {
+      const w = p.equityWeights[mkt.key] ?? mkt.defaultWeight;
+      const eff = (w * eqShare).toFixed(1) + '%';
+      return fmtRow(mkt.dotClass || mkt.color || 'dot-cyan', mkt.tableLabel || `↳ ${mkt.label}`, eff, mkt.key, true);
+    }).join('');
 
     $('macro-stats-tbody').innerHTML = `
       <tr style="background:rgba(56,189,248,0.05);">
@@ -447,12 +687,10 @@
         <td style="color:var(--accent-rose)">${bs.blendedEquity.min.toFixed(1)}%</td>
         <td style="color:var(--accent-emerald)">+${bs.blendedEquity.max.toFixed(1)}%</td>
       </tr>
-      ${fmtRow('dot-cyan', '↳ US Shares (S&P 500 • USD)', effUs, 'usEquity', true)}
-      ${fmtRow('dot-emerald', '↳ UK Shares (FTSE • GBP)', effUk, 'ukEquity', true)}
-      ${fmtRow('dot-violet', '↳ Global Shares (MSCI World • USD)', effGl, 'globalEquity', true)}
-      ${fmtRow('dot-indigo', 'UK Gilts (Gov Bonds • GBP)', `${p.giltsAllocationPct}%`, 'gilts')}
-      ${fmtRow('dot-amber', 'UK Base Interest Rate (GBP)', `${p.cashAllocationPct}%`, 'ukInterest')}
-      ${fmtRow('dot-emerald', `UK Housing (+${p.propertyYieldPct}% yield • GBP)`, `${p.propertyAllocationPct}%`, 'ukHousing')}
+      ${equitySubRows}
+      ${fmtRow('dot-indigo', ma.govBonds.tableLabel, `${p.giltsAllocationPct}%`, 'govBonds')}
+      ${fmtRow('dot-amber', ma.cashInterest.tableLabel, `${p.cashAllocationPct}%`, 'cashInterest')}
+      ${fmtRow('dot-emerald', `${ma.housing.tableLabelPrefix} (+${p.propertyYieldPct}% yield • ${ma.housing.currencyTag})`, `${p.propertyAllocationPct}%`, 'housing')}
       <tr style="background:rgba(245,158,11,0.05);">
         <td><span class="dot dot-gold"></span><strong>Commodities (Blended Metals)</strong></td>
         <td><strong>${p.commoditiesAllocationPct}%</strong></td>
@@ -465,7 +703,7 @@
       ${fmtRow('dot-silver', '↳ Silver Bullion (USD)', effSilver, 'silver', true)}
       ${fmtRow('dot-sky', '↳ Platinum (USD)', effPlat, 'platinum', true)}
       ${fmtRow('dot-pink', 'Crypto (Bitcoin • USD)', `${p.cryptoAllocationPct}%`, 'crypto')}
-      ${fmtRow('dot-red', 'UK CPI Inflation (ONS)', 'Macro', 'inflation')}
+      ${fmtRow('dot-red', ma.inflation.label, 'Macro', 'inflation')}
       <tr style="background:rgba(56,189,248,0.11);font-weight:700;">
         <td>Total Blended Portfolio (Gross)</td>
         <td>100%</td>
@@ -511,53 +749,36 @@
   }
 
   function populateHistoricalEditorTable() {
+    const cols = registry.getColumns(activePlugin.id);
+    const theadRow = $('modal-data-thead-row');
+    if (theadRow) {
+      theadRow.innerHTML = cols.map(c => `<th>${c.header}</th>`).join('');
+    }
+
     const tbody = $('modal-data-tbody');
     const valOrEmpty = (v) => (v === null || v === undefined ? '' : v);
     tbody.innerHTML = simulator.data.slice().reverse().map((row, revIdx) => {
       const idx = simulator.data.length - 1 - revIdx;
-      return `
-        <tr data-idx="${idx}">
-          <td><input type="number" class="tbl-input" data-field="year" value="${row.year}" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="usEquity" value="${valOrEmpty(row.usEquity)}" placeholder="N/A" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="ukEquity" value="${valOrEmpty(row.ukEquity)}" placeholder="N/A" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="globalEquity" value="${valOrEmpty(row.globalEquity)}" placeholder="N/A" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="gilts" value="${valOrEmpty(row.gilts)}" placeholder="N/A" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="ukInterest" value="${valOrEmpty(row.ukInterest)}" placeholder="N/A" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="ukHousing" value="${valOrEmpty(row.ukHousing)}" placeholder="N/A" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="gold" value="${valOrEmpty(row.gold)}" placeholder="N/A" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="silver" value="${valOrEmpty(row.silver)}" placeholder="N/A" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="platinum" value="${valOrEmpty(row.platinum)}" placeholder="N/A" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="crypto" value="${valOrEmpty(row.crypto)}" placeholder="N/A" /></td>
-          <td><input type="number" step="0.1" class="tbl-input" data-field="inflation" value="${valOrEmpty(row.inflation)}" /></td>
-        </tr>
-      `;
+      const cells = cols.map(c => {
+        const stepAttr = c.isYear ? '' : 'step="0.1"';
+        const phAttr = c.nullable ? 'placeholder="N/A"' : '';
+        return `<td><input type="number" ${stepAttr} class="tbl-input" data-field="${c.key}" value="${valOrEmpty(row[c.key])}" ${phAttr} /></td>`;
+      }).join('');
+      return `<tr data-idx="${idx}">${cells}</tr>`;
     }).join('');
   }
 
   function exportHistoricalCsv() {
-    const headers = [
-      'year',
-      'usEquity',
-      'ukEquity',
-      'globalEquity',
-      'gilts',
-      'ukInterest',
-      'ukHousing',
-      'gold',
-      'silver',
-      'platinum',
-      'crypto',
-      'inflation'
-    ];
-    const lines = [headers.join(',')];
+    const cols = registry.getColumns(activePlugin.id);
+    const lines = [cols.map(c => c.csvHeader).join(',')];
     simulator.data.forEach(row => {
-      lines.push(headers.map(h => (row[h] === null || row[h] === undefined ? '' : row[h])).join(','));
+      lines.push(cols.map(c => (row[c.key] === null || row[c.key] === undefined ? '' : row[c.key])).join(','));
     });
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `historical-market-data-${simulator.data[0].year}-${simulator.data[simulator.data.length - 1].year}.csv`;
+    a.download = `historical-${activePlugin.id}-data-${simulator.data[0].year}-${simulator.data[simulator.data.length - 1].year}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -572,11 +793,6 @@
     $('input-prop-pct').addEventListener('input', () => { syncAllocationSliders('prop'); runAndRefresh(); });
     $('input-comm-pct').addEventListener('input', () => { syncAllocationSliders('comm'); runAndRefresh(); });
     $('input-crypto-pct').addEventListener('input', () => { syncAllocationSliders('crypto'); runAndRefresh(); });
-
-    // Regional Share Breakdown Sliders
-    $('input-us-eq-weight').addEventListener('input', () => { syncRegionSliders('us'); runAndRefresh(); });
-    $('input-uk-eq-weight').addEventListener('input', () => { syncRegionSliders('uk'); runAndRefresh(); });
-    $('input-global-eq-weight').addEventListener('input', () => { syncRegionSliders('global'); runAndRefresh(); });
 
     // Precious Metal Commodity Breakdown Sliders
     $('input-gold-weight').addEventListener('input', () => { syncCommoditySliders('gold'); runAndRefresh(); });
@@ -600,20 +816,6 @@
         el.addEventListener('input', runAndRefresh);
         el.addEventListener('change', runAndRefresh);
       }
-    });
-
-    // Stress scenario pills
-    document.querySelectorAll('[data-stress]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('[data-stress]').forEach(b => {
-          b.classList.remove('active', 'active-danger');
-        });
-        const sId = btn.getAttribute('data-stress');
-        state.params.stressScenario = sId;
-        btn.classList.add(sId === 'baseline' ? 'active' : 'active-danger');
-        $('stress-desc').textContent = window.STRESS_SCENARIOS[sId].description;
-        runAndRefresh();
-      });
     });
 
     // Chart tabs
@@ -667,57 +869,47 @@
     // Add Row in Historical Modal
     $('btn-add-hist-row').addEventListener('click', () => {
       const lastYear = simulator.data.length > 0 ? simulator.data[simulator.data.length - 1].year : 2025;
-      simulator.data.push(simulator.normalizeRow({
-        year: lastYear + 1,
-        usEquity: 9.5,
-        ukEquity: 7.5,
-        globalEquity: 8.8,
-        gilts: 4.2,
-        ukInterest: 4.0,
-        ukHousing: 3.5,
-        gold: 6.0,
-        silver: 6.5,
-        platinum: 5.0,
-        crypto: 20.0,
-        inflation: 2.5
-      }));
+      const cols = registry.getColumns(activePlugin.id);
+      const newRow = { year: lastYear + 1 };
+      cols.forEach(c => {
+        if (!c.isYear) newRow[c.key] = c.defaultNewVal ?? 0;
+      });
+      simulator.data.push(simulator.normalizeRow(newRow));
       populateHistoricalEditorTable();
     });
 
     // Save Historical Table edits
     $('btn-save-hist-data').addEventListener('click', () => {
+      const cols = registry.getColumns(activePlugin.id);
       const rows = Array.from($('modal-data-tbody').querySelectorAll('tr'));
       const updated = rows.map(tr => {
-        const getVal = (f) => Number(tr.querySelector(`[data-field="${f}"]`).value) || 0;
-        const getNullableVal = (f) => {
-          const raw = tr.querySelector(`[data-field="${f}"]`).value.trim();
-          if (raw === '' || raw.toLowerCase() === 'null' || raw.toLowerCase() === 'n/a') return null;
-          const n = Number(raw);
-          return Number.isFinite(n) ? n : null;
-        };
-        return {
-          year: getVal('year'),
-          usEquity: getNullableVal('usEquity'),
-          ukEquity: getNullableVal('ukEquity'),
-          globalEquity: getNullableVal('globalEquity'),
-          gilts: getNullableVal('gilts'),
-          ukInterest: getNullableVal('ukInterest'),
-          ukHousing: getNullableVal('ukHousing'),
-          gold: getNullableVal('gold'),
-          silver: getNullableVal('silver'),
-          platinum: getNullableVal('platinum'),
-          crypto: getNullableVal('crypto'),
-          inflation: getVal('inflation')
-        };
+        const rec = {};
+        cols.forEach(c => {
+          const input = tr.querySelector(`[data-field="${c.key}"]`);
+          const raw = input ? input.value.trim() : '';
+          if (c.nullable) {
+            if (raw === '' || raw.toLowerCase() === 'null' || raw.toLowerCase() === 'n/a') {
+              rec[c.key] = null;
+            } else {
+              const n = Number(raw);
+              rec[c.key] = Number.isFinite(n) ? n : null;
+            }
+          } else {
+            rec[c.key] = Number(raw) || 0;
+          }
+        });
+        return rec;
       });
+      state.customDataByDataset[activePlugin.id] = updated;
       simulator.setHistoricalData(updated);
       $('data-modal').classList.remove('open');
       runAndRefresh();
     });
 
-    // Reset Historical Data
+    // Reset Historical Data to active plugin's default
     $('btn-reset-hist-data').addEventListener('click', () => {
-      simulator.setHistoricalData(window.HISTORICAL_DATA_DEFAULT);
+      delete state.customDataByDataset[activePlugin.id];
+      simulator.setHistoricalData(registry.getData(activePlugin.id));
       populateHistoricalEditorTable();
       runAndRefresh();
     });
@@ -727,7 +919,7 @@
       $('btn-export-csv').addEventListener('click', exportHistoricalCsv);
     }
 
-    // CSV File Upload for custom historical dataset (supports both 12-column and legacy 5-column CSVs)
+    // CSV File Upload for custom historical dataset (supports header-mapped plugin CSVs & legacy 5-column CSVs)
     $('csv-file-input').addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -735,33 +927,51 @@
       reader.onload = (evt) => {
         const text = String(evt.target.result || '');
         const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        const parsed = [];
+        if (lines.length < 2) return;
+
+        const cols = registry.getColumns(activePlugin.id);
+        const aliases = activePlugin.csvAliases || {};
         const parseNullable = (s) => {
           const t = String(s ?? '').trim();
           if (t === '' || t.toLowerCase() === 'null' || t.toLowerCase() === 'n/a') return null;
           const n = Number(t);
           return Number.isFinite(n) ? n : null;
         };
+
+        const hasHeader = /[a-zA-Z]/.test(lines[0]);
+        const headerKeys = hasHeader
+          ? lines[0].split(',').map(h => {
+              const clean = h.trim();
+              if (aliases[clean]) return aliases[clean];
+              const matchCol = cols.find(c => c.csvHeader === clean || c.key === clean);
+              return matchCol ? matchCol.key : clean;
+            })
+          : null;
+
+        const parsed = [];
         lines.forEach((line, idx) => {
-          if (idx === 0 && /[a-zA-Z]/.test(line)) return; // skip header
+          if (idx === 0 && hasHeader) return;
           const rawParts = line.split(',');
           const yearNum = Number(rawParts[0]?.trim());
-          if (rawParts.length >= 12 && !Number.isNaN(yearNum)) {
-            parsed.push({
-              year: yearNum,
-              usEquity: parseNullable(rawParts[1]),
-              ukEquity: parseNullable(rawParts[2]),
-              globalEquity: parseNullable(rawParts[3]),
-              gilts: parseNullable(rawParts[4]),
-              ukInterest: parseNullable(rawParts[5]),
-              ukHousing: parseNullable(rawParts[6]),
-              gold: parseNullable(rawParts[7]),
-              silver: parseNullable(rawParts[8]),
-              platinum: parseNullable(rawParts[9]),
-              crypto: parseNullable(rawParts[10]),
-              inflation: parseNullable(rawParts[11]) ?? 2.5
+          if (Number.isNaN(yearNum)) return;
+
+          if (headerKeys && rawParts.length >= cols.length) {
+            const rec = { year: yearNum };
+            headerKeys.forEach((key, ci) => {
+              if (ci === 0 || ci >= rawParts.length) return;
+              rec[key] = parseNullable(rawParts[ci]);
             });
-          } else if (rawParts.length >= 5 && !Number.isNaN(yearNum)) {
+            if (rec.inflation === null || rec.inflation === undefined) rec.inflation = 2.5;
+            parsed.push(rec);
+          } else if (rawParts.length >= cols.length) {
+            const rec = { year: yearNum };
+            cols.forEach((c, ci) => {
+              if (ci === 0) return;
+              rec[c.key] = parseNullable(rawParts[ci]);
+            });
+            if (rec.inflation === null || rec.inflation === undefined) rec.inflation = 2.5;
+            parsed.push(rec);
+          } else if (rawParts.length >= 5) {
             parsed.push({
               year: yearNum,
               equity: parseNullable(rawParts[1]),
@@ -771,7 +981,9 @@
             });
           }
         });
+
         if (parsed.length >= 5) {
+          state.customDataByDataset[activePlugin.id] = parsed;
           simulator.setHistoricalData(parsed);
           populateHistoricalEditorTable();
           runAndRefresh();
@@ -787,8 +999,9 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     bindEvents();
+    applyDatasetPlugin(activePlugin.id, { isInitial: true });
     syncAllocationSliders('eq');
-    syncRegionSliders('us');
+    syncRegionSliders(activePlugin.equityMarkets[0].key);
     syncCommoditySliders('gold');
     runAndRefresh();
   });

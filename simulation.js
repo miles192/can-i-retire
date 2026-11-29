@@ -1,28 +1,56 @@
 // Retirement Monte Carlo & Multi-Asset Historical Cohort Simulation Engine
 
 class RetirementSimulator {
-  constructor(historicalData) {
+  constructor(pluginOrData) {
+    const defaultPlugin = window.HistoricalDatasetRegistry?.getDefault?.() || null;
+    if (pluginOrData && !Array.isArray(pluginOrData) && pluginOrData.id) {
+      this.setDataset(pluginOrData);
+    } else {
+      this.setDataset(defaultPlugin, Array.isArray(pluginOrData) ? pluginOrData : null);
+    }
+  }
+
+  setDataset(plugin, customData = null) {
+    this.plugin = plugin || window.HistoricalDatasetRegistry?.getDefault?.() || {
+      id: 'default',
+      equityMarkets: [
+        { key: 'usEquity', defaultWeight: 50, clamp: [-70, 95] },
+        { key: 'ukEquity', defaultWeight: 25, clamp: [-70, 140] },
+        { key: 'globalEquity', defaultWeight: 25, clamp: [-70, 95] }
+      ],
+      macroAssets: {
+        govBonds: { clamp: [-35, 55] },
+        cashInterest: { clamp: [0, 22] },
+        housing: { clamp: [-35, 45] },
+        inflation: { clamp: [-6, 30] }
+      },
+      stressScenarios: window.STRESS_SCENARIOS || {}
+    };
+
+    this.equityMarkets = this.plugin.equityMarkets || [];
+    this.equityKeys = this.equityMarkets.map(m => m.key);
     this.assetKeys = [
-      'usEquity',
-      'ukEquity',
-      'globalEquity',
-      'gilts',
-      'ukInterest',
-      'ukHousing',
+      ...this.equityKeys,
+      'govBonds',
+      'cashInterest',
+      'housing',
       'gold',
       'silver',
       'platinum',
       'crypto',
       'inflation'
     ];
-    this.setHistoricalData(historicalData || window.HISTORICAL_DATA_DEFAULT);
+
+    const dataToUse = customData
+      || (window.HistoricalDatasetRegistry && this.plugin.id ? window.HistoricalDatasetRegistry.getData(this.plugin.id) : null)
+      || window.HISTORICAL_DATA_DEFAULT;
+    this.setHistoricalData(dataToUse);
   }
 
   normalizeRow(d) {
+    const hasAnyEquity = this.equityKeys.some(k => d[k] !== undefined);
     const hasLegacy =
-      d.usEquity === undefined &&
-      d.ukEquity === undefined &&
-      d.globalEquity === undefined &&
+      !hasAnyEquity &&
       (d.equity !== undefined || d.interest !== undefined || d.property !== undefined);
 
     const numOrNull = (val) => {
@@ -43,14 +71,11 @@ class RetirementSimulator {
       const legacyInt = numOrFallback(d.interest, 4.0);
       const legacyProp = numOrFallback(d.property, 4.5);
       const inf = numOrFallback(d.inflation, 2.5);
-      return {
+      const row = {
         year,
-        usEquity: legacyEq,
-        ukEquity: legacyEq,
-        globalEquity: legacyEq,
-        gilts: legacyInt,
-        ukInterest: legacyInt,
-        ukHousing: legacyProp,
+        govBonds: legacyInt,
+        cashInterest: legacyInt,
+        housing: legacyProp,
         gold: null,
         silver: null,
         platinum: null,
@@ -60,44 +85,41 @@ class RetirementSimulator {
         interest: legacyInt,
         property: legacyProp
       };
+      this.equityKeys.forEach(k => { row[k] = legacyEq; });
+      return row;
     }
 
-    const usEquity = numOrNull(d.usEquity);
-    const ukEquity = numOrNull(d.ukEquity);
-    const globalEquity = numOrNull(d.globalEquity);
-    const gilts = numOrNull(d.gilts);
-    const ukInterest = numOrNull(d.ukInterest);
-    const ukHousing = numOrNull(d.ukHousing);
-    const gold = numOrNull(d.gold);
-    const silver = numOrNull(d.silver);
-    const platinum = numOrNull(d.platinum);
-    const crypto = numOrNull(d.crypto);
-    const inflation = numOrFallback(d.inflation, 2.5);
-
-    return {
+    const row = {
       year,
-      usEquity,
-      ukEquity,
-      globalEquity,
-      gilts,
-      ukInterest,
-      ukHousing,
-      gold,
-      silver,
-      platinum,
-      crypto,
-      inflation,
-      // Legacy aliases for backward compatibility
-      equity: globalEquity !== null ? globalEquity : usEquity,
-      interest: ukInterest,
-      property: ukHousing
+      govBonds: numOrNull(d.govBonds !== undefined ? d.govBonds : (d.gilts !== undefined ? d.gilts : d.usTreasuries)),
+      cashInterest: numOrNull(d.cashInterest !== undefined ? d.cashInterest : (d.ukInterest !== undefined ? d.ukInterest : d.usTBill)),
+      housing: numOrNull(d.housing !== undefined ? d.housing : (d.ukHousing !== undefined ? d.ukHousing : d.usHousing)),
+      gold: numOrNull(d.gold),
+      silver: numOrNull(d.silver),
+      platinum: numOrNull(d.platinum),
+      crypto: numOrNull(d.crypto),
+      inflation: numOrFallback(d.inflation, 2.5)
     };
+
+    this.equityKeys.forEach(k => {
+      row[k] = numOrNull(d[k]);
+    });
+
+    // Legacy aliases for backward compatibility
+    row.equity = row.globalEquity !== null && row.globalEquity !== undefined ? row.globalEquity : row[this.equityKeys[0]];
+    row.interest = row.cashInterest;
+    row.property = row.housing;
+
+    return row;
   }
 
   setHistoricalData(data) {
+    const fallbackData = (window.HistoricalDatasetRegistry && this.plugin?.id)
+      ? window.HistoricalDatasetRegistry.getData(this.plugin.id)
+      : window.HISTORICAL_DATA_DEFAULT;
     this.data = Array.isArray(data) && data.length >= 5
       ? data.map(d => this.normalizeRow(d)).sort((a, b) => a.year - b.year)
-      : window.HISTORICAL_DATA_DEFAULT.map(d => this.normalizeRow(d));
+      : fallbackData.map(d => this.normalizeRow(d));
     this.validRowsByKey = {};
     this.assetKeys.forEach(k => {
       this.validRowsByKey[k] = this.data.filter(d => d[k] !== null && d[k] !== undefined && Number.isFinite(d[k]));
@@ -105,10 +127,10 @@ class RetirementSimulator {
     this.validCryptoRows = this.validRowsByKey.crypto || [];
     // Synchronized multi-asset overlap subsets for Block Bootstrap fallback
     this.post1972Rows = this.data.filter(
-      d => d.ukEquity !== null && d.globalEquity !== null && d.ukHousing !== null && d.silver !== null && d.platinum !== null
+      d => this.equityKeys.every(k => d[k] !== null) && d.housing !== null && d.silver !== null && d.platinum !== null
     );
     this.modernRows = this.data.filter(
-      d => d.gilts !== null && d.crypto !== null && d.ukEquity !== null && d.globalEquity !== null
+      d => this.assetKeys.every(k => d[k] !== null)
     );
     this.stats = this.computeStats(this.data);
   }
@@ -342,7 +364,8 @@ class RetirementSimulator {
 
   // Sample a sequence of years using Block Bootstrap or Parametric Correlated Log-Normal
   generateMacroPath(yearsCount, method, stressId, rng, customDrift = {}) {
-    const scenario = window.STRESS_SCENARIOS[stressId] || window.STRESS_SCENARIOS.baseline;
+    const scenarios = this.plugin?.stressScenarios || window.STRESS_SCENARIOS || {};
+    const scenario = scenarios[stressId] || scenarios.baseline || { applyShock: (_y, s) => ({ ...s }) };
     const path = [];
     const n = this.data.length;
     const eqDelta = customDrift.equityDelta || 0;
@@ -350,38 +373,36 @@ class RetirementSimulator {
     const propDelta = customDrift.propertyDelta || 0;
     const infDelta = customDrift.inflationDelta || 0;
 
+    const driftByKey = {
+      govBonds: intDelta,
+      cashInterest: intDelta,
+      housing: propDelta,
+      gold: 0,
+      silver: 0,
+      platinum: 0,
+      crypto: eqDelta,
+      inflation: infDelta
+    };
+    this.equityKeys.forEach(k => { driftByKey[k] = eqDelta; });
+
     if (method === 'parametric') {
       const { keys, logMeans, logCholesky } = this.stats;
       const kLen = keys.length;
 
-      // Use correlated log-returns for compounding assets (capturing volatility drag: mu_log = mu - 0.5*sigma^2)
-      const driftByKey = {
-        usEquity: eqDelta,
-        ukEquity: eqDelta,
-        globalEquity: eqDelta,
-        gilts: intDelta,
-        ukInterest: intDelta,
-        ukHousing: propDelta,
-        gold: 0,
-        silver: 0,
-        platinum: 0,
-        crypto: eqDelta,
-        inflation: infDelta
-      };
-
+      // Build clamp bounds dynamically from plugin metadata with sensible fallbacks
       const clampBounds = {
-        usEquity: [-70, 95],
-        ukEquity: [-70, 140],
-        globalEquity: [-70, 95],
-        gilts: [-35, 55],
-        ukInterest: [0, 22],
-        ukHousing: [-35, 45],
+        govBonds: this.plugin?.macroAssets?.govBonds?.clamp || [-35, 55],
+        cashInterest: this.plugin?.macroAssets?.cashInterest?.clamp || [0, 22],
+        housing: this.plugin?.macroAssets?.housing?.clamp || [-35, 45],
         gold: [-45, 130],
         silver: [-65, 180],
         platinum: [-55, 110],
         crypto: [-85, 250],
-        inflation: [-6, 30]
+        inflation: this.plugin?.macroAssets?.inflation?.clamp || [-12, 30]
       };
+      this.equityMarkets.forEach(m => {
+        clampBounds[m.key] = m.clamp || [-70, 95];
+      });
 
       for (let y = 0; y < yearsCount; y++) {
         const z = Array.from({ length: kLen }, () => this.sampleNormal(rng));
@@ -395,7 +416,7 @@ class RetirementSimulator {
             logSample += logCholesky[i][j] * z[j];
           }
           const rawPct = (Math.exp(logSample) - 1) * 100 + (driftByKey[key] || 0);
-          const [lo, hi] = clampBounds[key];
+          const [lo, hi] = clampBounds[key] || [-75, 150];
           sample[key] = Math.max(lo, Math.min(hi, rawPct));
         }
         path.push(scenario.applyShock(y, sample));
@@ -436,22 +457,20 @@ class RetirementSimulator {
             return this.stats?.means?.[key] || 0;
           };
 
-          // Cap extreme early-adoption Bitcoin bootstrap outliers (>300% in 2011/2013/2017) in future projections to avoid 5,286%/yr rebalancing distortion
-          const rawCrypto = Math.min(250, pick('crypto'));
+          const sample = {};
+          this.assetKeys.forEach(key => {
+            let val = pick(key);
+            if (key === 'crypto') {
+              // Cap extreme early-adoption Bitcoin bootstrap outliers (>300% in 2011/2013/2017) in future projections to avoid 5,286%/yr rebalancing distortion
+              val = Math.min(250, val);
+            }
+            val += (driftByKey[key] || 0);
+            if (key === 'cashInterest') {
+              val = Math.max(0, val);
+            }
+            sample[key] = val;
+          });
 
-          const sample = {
-            usEquity: pick('usEquity') + eqDelta,
-            ukEquity: pick('ukEquity') + eqDelta,
-            globalEquity: pick('globalEquity') + eqDelta,
-            gilts: pick('gilts') + intDelta,
-            ukInterest: Math.max(0, pick('ukInterest') + intDelta),
-            ukHousing: pick('ukHousing') + propDelta,
-            gold: pick('gold'),
-            silver: pick('silver'),
-            platinum: pick('platinum'),
-            crypto: rawCrypto + eqDelta,
-            inflation: pick('inflation') + infDelta
-          };
           path.push(scenario.applyShock(y, sample));
           y++;
         }
@@ -465,12 +484,20 @@ class RetirementSimulator {
   computeAnnualPortfolioReturn(params, macro) {
     const isValid = (v) => v !== null && v !== undefined && Number.isFinite(v);
 
-    // 1. Regional share breakdown (% of Stocks) — normalize across available non-null equity markets in that year
-    const eqSubs = [
-      { w: (params.usEquityWeightPct ?? 50) / 100, val: macro.usEquity },
-      { w: (params.ukEquityWeightPct ?? 25) / 100, val: macro.ukEquity },
-      { w: (params.globalEquityWeightPct ?? 25) / 100, val: macro.globalEquity }
-    ].filter(s => isValid(s.val));
+    // 1. Regional share breakdown (% of Stocks) — dynamically driven by the active dataset plugin's equityMarkets
+    const legacyWeightMap = {
+      usEquity: params.usEquityWeightPct,
+      ukEquity: params.ukEquityWeightPct,
+      globalEquity: params.globalEquityWeightPct
+    };
+    const eqSubs = this.equityMarkets
+      .map(mkt => {
+        const wPct = params.equityWeights && params.equityWeights[mkt.key] !== undefined
+          ? params.equityWeights[mkt.key]
+          : (legacyWeightMap[mkt.key] !== undefined ? legacyWeightMap[mkt.key] : mkt.defaultWeight);
+        return { w: (wPct ?? 0) / 100, val: macro[mkt.key] };
+      })
+      .filter(s => isValid(s.val));
 
     let blendedEquityPct = null;
     if (eqSubs.length > 0) {
@@ -502,14 +529,14 @@ class RetirementSimulator {
     // 3. Top-level asset class weights (% of total portfolio)
     // In historical cohort backtests for years prior to an asset's benchmark start (where its return is null),
     // redistribute that asset's weight proportionally across the active top-level asset classes with verified data in that year.
-    const housingTotalPct = isValid(macro.ukHousing)
-      ? macro.ukHousing + (params.propertyYieldPct || 0)
+    const housingTotalPct = isValid(macro.housing)
+      ? macro.housing + (params.propertyYieldPct || 0)
       : null;
 
     const topAssets = [
       { key: 'stocks', w: (params.equityAllocationPct ?? 55) / 100, val: blendedEquityPct },
-      { key: 'gilts', w: (params.giltsAllocationPct ?? 15) / 100, val: isValid(macro.gilts) ? macro.gilts : null },
-      { key: 'cash', w: (params.cashAllocationPct ?? 5) / 100, val: isValid(macro.ukInterest) ? macro.ukInterest : null },
+      { key: 'govBonds', w: (params.giltsAllocationPct ?? 15) / 100, val: isValid(macro.govBonds) ? macro.govBonds : null },
+      { key: 'cash', w: (params.cashAllocationPct ?? 5) / 100, val: isValid(macro.cashInterest) ? macro.cashInterest : null },
       { key: 'housing', w: (params.propertyAllocationPct ?? 15) / 100, val: housingTotalPct },
       { key: 'commodities', w: (params.commoditiesAllocationPct ?? 8) / 100, val: blendedCommodityPct },
       { key: 'crypto', w: (params.cryptoAllocationPct ?? 2) / 100, val: isValid(macro.crypto) ? macro.crypto : null }
@@ -567,6 +594,7 @@ class RetirementSimulator {
     const wProp = (propertyAllocationPct || 0) / 100;
     const taxRate = Math.min(0.55, Math.max(0, (Number(withdrawalTaxPct) || 0) / 100));
     const effectiveStepDownAge = spendStepDownAge ? Math.max(retirementAge, spendStepDownAge) : null;
+    const bonusFloorRate = (this.plugin?.publicPension?.escalation?.minFloorPct ?? 2.5) / 100;
 
     let nominalPot = initialPot;
     let cumulativeInflationFactor = 1.0;
@@ -601,13 +629,13 @@ class RetirementSimulator {
       const infRate = macro.inflation / 100;
       cumulativeInflationFactor *= (1 + infRate);
 
-      // Update nominal cashflow targets with UK CPI inflation
+      // Update nominal cashflow targets with regional CPI inflation
       nominalDesiredSpend *= (1 + infRate);
       nominalContribution *= (1 + infRate);
 
-      // State pension uprating: Triple-Lock = max(inflation, 2.5%); CPI-linked = floored at 0% during deflation per UK statutory rules
-      if (tripleLock) {
-        const tripleLockBump = Math.max(infRate, 0.025);
+      // Public pension uprating: bonus floor (e.g. UK Triple-Lock max(CPI, 2.5%)) or CPI-linked COLA (floored at 0%)
+      if (tripleLock && bonusFloorRate > 0) {
+        const tripleLockBump = Math.max(infRate, bonusFloorRate);
         nominalStatePension *= (1 + tripleLockBump);
       } else {
         const cpiUprate = Math.max(0, infRate);

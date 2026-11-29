@@ -1,9 +1,15 @@
 // Interactive High-DPI Canvas Charting Suite for Retirement Forecaster
 
 class ForecasterCharts {
-  constructor() {
-    this.currencySymbol = '£';
+  constructor(plugin = null) {
+    this.plugin = plugin;
+    this.currencySymbol = plugin?.currency?.symbol || '£';
     this.hoverState = {};
+  }
+
+  setDataset(plugin) {
+    this.plugin = plugin;
+    this.currencySymbol = plugin?.currency?.symbol || '£';
   }
 
   formatCurrency(val, compact = true) {
@@ -175,7 +181,8 @@ class ForecasterCharts {
       drawMilestone(params.retirementAge, `Retire (${params.retirementAge})`, '#fbbf24');
     }
     if (params.statePensionAge > params.currentAge && params.statePensionAge < params.horizonAge) {
-      drawMilestone(params.statePensionAge, `State Pension (${params.statePensionAge})`, '#a78bfa');
+      const pensionLabel = this.plugin?.publicPension?.milestoneLabel || 'State Pension';
+      drawMilestone(params.statePensionAge, `${pensionLabel} (${params.statePensionAge})`, '#a78bfa');
     }
 
     // Interactive Hover Crosshair
@@ -431,26 +438,33 @@ class ForecasterCharts {
       let yStep = 15;
 
       if (viewMode === 'equities') {
-        seriesDefs = [
-          { key: 'usEquity', label: 'US Shares (S&P 500)', color: '#38bdf8', width: 2.0 },
-          { key: 'ukEquity', label: 'UK Shares (FTSE)', color: '#34d399', width: 2.0 },
-          { key: 'globalEquity', label: 'Global Shares (MSCI World)', color: '#a78bfa', width: 2.0 }
+        const mkts = this.plugin?.equityMarkets || [
+          { key: 'usEquity', chartLabel: 'US Shares (S&P 500)', color: '#38bdf8' },
+          { key: 'ukEquity', chartLabel: 'UK Shares (FTSE)', color: '#34d399' },
+          { key: 'globalEquity', chartLabel: 'Global Shares (MSCI World)', color: '#a78bfa' }
         ];
-        // Full unclipped range covering 1974 UK (-55.3%) through 1975 UK (+136.3%)
-        yMin = -60;
-        yMax = 140;
-        yStep = 25;
-      } else if (viewMode === 'uk_macro') {
+        seriesDefs = mkts.map(m => ({
+          key: m.key,
+          label: m.chartLabel || m.label,
+          color: m.color || '#38bdf8',
+          width: 2.0
+        }));
+        const yr = this.plugin?.ui?.equitiesChartYRange || { min: -60, max: 140, step: 25 };
+        yMin = yr.min;
+        yMax = yr.max;
+        yStep = yr.step;
+      } else if (viewMode === 'macro' || viewMode === 'uk_macro') {
+        const ma = this.plugin?.macroAssets;
         seriesDefs = [
-          { key: 'ukHousing', label: 'UK Housing Appreciation', color: '#34d399', width: 2.1 },
-          { key: 'gilts', label: 'UK Gilts Total Return', color: '#38bdf8', width: 1.9 },
-          { key: 'ukInterest', label: 'UK Base Interest Rate', color: '#fbbf24', width: 2.2 },
-          { key: 'inflation', label: 'UK CPI Inflation', color: '#f87171', width: 1.9 }
+          { key: 'housing', label: ma?.housing?.chartLabel || 'Housing Appreciation', color: '#34d399', width: 2.1 },
+          { key: 'govBonds', label: ma?.govBonds?.chartLabel || 'Gov Bonds Total Return', color: '#38bdf8', width: 1.9 },
+          { key: 'cashInterest', label: ma?.cashInterest?.chartLabel || 'Base Interest Rate', color: '#fbbf24', width: 2.2 },
+          { key: 'inflation', label: ma?.inflation?.chartLabel || 'CPI Inflation', color: '#f87171', width: 1.9 }
         ];
-        // Full unclipped range covering 2022 Gilts (-23.8%) through 1972 UK Housing (+42.4%)
-        yMin = -30;
-        yMax = 45;
-        yStep = 15;
+        const yr = this.plugin?.ui?.macroChartYRange || { min: -30, max: 45, step: 15 };
+        yMin = yr.min;
+        yMax = yr.max;
+        yStep = yr.step;
       } else if (viewMode === 'commodities_crypto') {
         seriesDefs = [
           { key: 'gold', label: 'Gold Return', color: '#fbbf24', width: 2.2 },

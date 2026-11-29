@@ -96,11 +96,21 @@ Because retirement longevity planning is a life-critical financial decision, **n
   4. **Historical Backtest & Multi-Asset Series Explorer (1928–2025)** with views for Cohort Trajectories, Regional Shares, Regional Macro (Interest, Bonds, Housing & CPI), and Commodities & Crypto
 - **Historical Data Manager**:
   - Inspect and edit all active annual historical series in-browser or import/export custom CSV datasets for the selected region.
+- **Installable Offline PWA & Mobile Experience**:
+  - Works 100% offline via a precaching Service Worker (`sw.js`) and Web App Manifest (`manifest.webmanifest`) with PNG & maskable icons.
+  - Mobile-friendly single-pane switcher (**Forecast & Charts** vs **Edit Parameters**), touch-interactive chart tooltips, safe-area inset support, automatic on-device `localStorage` persistence (with *Reset Saved Defaults*), and a dedicated [Privacy Policy](privacy.html).
 
-## Quick Start
+## Quick Start & Sharing with Non-Developers
 
-Open `index.html` directly in any modern browser, or serve locally:
+### Local Development
+Open `index.html` directly in any modern browser, or serve locally (required to test Service Worker offline caching):
 
 ```bash
 npx serve .
 ```
+
+### Share Publicly via GitHub Pages (Free)
+1. In your GitHub repository, go to **Settings → Pages**.
+2. Under **Build and deployment → Source**, choose **Deploy from a branch**, select **`main`** and **`/ (root)`**, and click **Save**.
+3. Share the resulting HTTPS URL (e.g., `https://miles192.github.io/can-i-retire/`). Visitors on iOS, Android, Windows, or macOS can use it immediately in their browser or tap **Add to Home Screen / Install App** to install it as an offline standalone app.
+

@@ -231,7 +231,7 @@
   }
 
   // Apply a dataset plugin across UI labels, simulator, charts, equity region controls, and stress pills
-  function applyDatasetPlugin(pluginId, { isInitial = false } = {}) {
+  function applyDatasetPlugin(pluginId, { isInitial = false, preserveSavedInputs = false } = {}) {
     const prevPlugin = activePlugin;
     const nextPlugin = registry.get(pluginId);
     if (!nextPlugin) return;
@@ -276,11 +276,13 @@
     }
 
     // If user hasn't customized the public pension amount away from previous plugin's default, switch to new default
-    const curSpAmt = readNum('input-sp-amount', prevPlugin.publicPension.defaultAmount);
-    if (!isInitial && curSpAmt === prevPlugin.publicPension.defaultAmount) {
-      $('input-sp-amount').value = pp.defaultAmount;
-    } else if (isInitial) {
-      $('input-sp-amount').value = pp.defaultAmount;
+    if (!preserveSavedInputs) {
+      const curSpAmt = readNum('input-sp-amount', prevPlugin.publicPension.defaultAmount);
+      if (!isInitial && curSpAmt === prevPlugin.publicPension.defaultAmount) {
+        $('input-sp-amount').value = pp.defaultAmount;
+      } else if (isInitial) {
+        $('input-sp-amount').value = pp.defaultAmount;
+      }
     }
 
     // Escalation checkbox (e.g. UK Triple-Lock) vs static note (e.g. US Social Security COLA)
@@ -292,7 +294,7 @@
     if (esc.hasBonusFloor) {
       if (tlRow) tlRow.style.display = 'flex';
       if (tlLabel) tlLabel.textContent = esc.checkboxLabel;
-      if (tlInput) tlInput.checked = Boolean(esc.defaultChecked);
+      if (tlInput && !preserveSavedInputs) tlInput.checked = Boolean(esc.defaultChecked);
       if (escNote) escNote.style.display = 'none';
     } else {
       if (tlRow) tlRow.style.display = 'none';
@@ -735,6 +737,128 @@
     }).join('');
   }
 
+  const STORAGE_KEY = 'can-i-retire:prefs:v1';
+  const PERSISTED_INPUT_IDS = [
+    'input-current-age', 'input-retirement-age', 'input-horizon-age',
+    'input-initial-pot', 'input-annual-contrib', 'input-desired-spend',
+    'input-stepdown-age', 'input-stepdown-pct',
+    'input-eq-pct', 'input-gilts-pct', 'input-cash-pct', 'input-prop-pct', 'input-comm-pct', 'input-crypto-pct',
+    'input-gold-weight', 'input-silver-weight', 'input-platinum-weight',
+    'input-prop-yield', 'input-fee-pct',
+    'input-sp-age', 'input-sp-amount', 'input-triple-lock',
+    'input-downsize-age', 'input-downsize-amount',
+    'select-sim-method', 'select-sim-count',
+    'input-drift-inflation', 'input-drift-equity', 'input-real-terms'
+  ];
+
+  function savePreferences() {
+    try {
+      const inputs = {};
+      PERSISTED_INPUT_IDS.forEach(id => {
+        const el = $(id);
+        if (!el) return;
+        inputs[id] = el.type === 'checkbox' ? el.checked : el.value;
+      });
+      const payload = {
+        datasetId: state.datasetId,
+        stressScenario: state.params.stressScenario,
+        equityWeightsByDataset: state.equityWeightsByDataset,
+        inputs
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (_err) {
+      // Ignore storage quota or private browsing errors
+    }
+  }
+
+  function loadPreferences() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') return false;
+
+      if (saved.equityWeightsByDataset && typeof saved.equityWeightsByDataset === 'object') {
+        Object.assign(state.equityWeightsByDataset, saved.equityWeightsByDataset);
+      }
+      if (saved.inputs && typeof saved.inputs === 'object') {
+        PERSISTED_INPUT_IDS.forEach(id => {
+          const el = $(id);
+          if (!el || saved.inputs[id] === undefined) return;
+          if (el.type === 'checkbox') el.checked = Boolean(saved.inputs[id]);
+          else el.value = String(saved.inputs[id]);
+        });
+      }
+      if (saved.stressScenario) {
+        state.params.stressScenario = saved.stressScenario;
+      }
+      if (saved.datasetId && registry.get(saved.datasetId)) {
+        state.datasetId = saved.datasetId;
+      }
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function initPwaSupport() {
+    // Register offline Service Worker on http/https origins
+    if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    // Wire native PWA Install App button when supported (Chrome, Edge, Android)
+    let deferredPrompt = null;
+    const installBtn = $('btn-install-pwa');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (installBtn) installBtn.style.display = 'inline-flex';
+    });
+
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        try {
+          await deferredPrompt.userChoice;
+        } finally {
+          deferredPrompt = null;
+          installBtn.style.display = 'none';
+        }
+      });
+    }
+
+    window.addEventListener('appinstalled', () => {
+      deferredPrompt = null;
+      if (installBtn) installBtn.style.display = 'none';
+    });
+  }
+
+  function bindMobileViewSwitcher() {
+    const nav = $('mobile-view-nav');
+    const container = $('dashboard-container');
+    if (!nav || !container) return;
+
+    nav.querySelectorAll('[data-mobile-view]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const view = btn.getAttribute('data-mobile-view');
+        nav.querySelectorAll('[data-mobile-view]').forEach(b => {
+          const isActive = b === btn;
+          b.classList.toggle('active', isActive);
+          b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
+        container.classList.toggle('mobile-show-charts', view === 'charts');
+        container.classList.toggle('mobile-show-controls', view === 'controls');
+        if (view === 'charts') {
+          window.requestAnimationFrame(() => renderActiveChart());
+        }
+      });
+    });
+  }
+
   function runAndRefresh() {
     readParamsFromInputs();
     const res = simulator.runSimulation({
@@ -746,6 +870,7 @@
     updateLegendAndControls();
     renderActiveChart();
     updateSecondaryTables(res);
+    savePreferences();
   }
 
   function populateHistoricalEditorTable() {
@@ -992,14 +1117,26 @@
       reader.readAsText(file);
     });
 
+    if ($('btn-reset-defaults')) {
+      $('btn-reset-defaults').addEventListener('click', () => {
+        try {
+          window.localStorage.removeItem(STORAGE_KEY);
+        } catch (_err) {}
+        window.location.reload();
+      });
+    }
+
     window.addEventListener('resize', () => {
       renderActiveChart();
     });
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    const hasSaved = loadPreferences();
     bindEvents();
-    applyDatasetPlugin(activePlugin.id, { isInitial: true });
+    bindMobileViewSwitcher();
+    initPwaSupport();
+    applyDatasetPlugin(state.datasetId, { isInitial: true, preserveSavedInputs: hasSaved });
     syncAllocationSliders('eq');
     syncRegionSliders(activePlugin.equityMarkets[0].key);
     syncCommoditySliders('gold');

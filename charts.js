@@ -670,11 +670,11 @@ class ForecasterCharts {
 
     const pad = { top: 28, right: 28, bottom: 44, left: 72 };
 
-    canvas.addEventListener('mousemove', (e) => {
+    const handlePointer = (clientX) => {
       const rect = canvas.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
+      const mx = clientX - rect.left;
       const curPlotW = rect.width - pad.left - pad.right;
-      const ratio = (mx - pad.left) / Math.max(1, curPlotW);
+      const ratio = Math.max(0, Math.min(1, (mx - pad.left) / Math.max(1, curPlotW)));
 
       if (canvas._activeView === 'fan' && canvas._latestSim) {
         const latestSim = canvas._latestSim;
@@ -686,7 +686,7 @@ class ForecasterCharts {
             const age = latestSim.ages[idx];
             const surv = latestSim.survivalByAge[idx].toFixed(1);
             tooltipEl.style.display = 'block';
-            const leftPos = Math.min(rect.width - 235, Math.max(12, mx + 14));
+            const leftPos = Math.min(Math.max(8, rect.width - 235), Math.max(8, mx + 14));
             tooltipEl.style.left = `${leftPos}px`;
             tooltipEl.style.top = `16px`;
             tooltipEl.innerHTML = `
@@ -713,7 +713,7 @@ class ForecasterCharts {
           if (tooltipEl && canvas._latestSeriesDefs) {
             const row = data[idx];
             tooltipEl.style.display = 'block';
-            const leftPos = Math.min(rect.width - 240, Math.max(12, mx + 14));
+            const leftPos = Math.min(Math.max(8, rect.width - 240), Math.max(8, mx + 14));
             tooltipEl.style.left = `${leftPos}px`;
             tooltipEl.style.top = `16px`;
             const rowsHtml = canvas._latestSeriesDefs.map(s => {
@@ -732,9 +732,9 @@ class ForecasterCharts {
           }
         }
       }
-    });
+    };
 
-    canvas.addEventListener('mouseleave', () => {
+    const clearPointer = () => {
       this.hoverState.fanIdx = null;
       this.hoverState.histIdx = null;
       if (tooltipEl) tooltipEl.style.display = 'none';
@@ -743,7 +743,23 @@ class ForecasterCharts {
       } else if (canvas._activeView === 'historical' && canvas._latestSim) {
         this.renderHistoricalChart(canvas, tooltipEl, canvas._latestSim, canvas._latestHistData, canvas._latestHistMode);
       }
-    });
+    };
+
+    canvas.addEventListener('mousemove', (e) => handlePointer(e.clientX));
+    canvas.addEventListener('mouseleave', clearPointer);
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length > 0) {
+        handlePointer(e.touches[0].clientX);
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches.length > 0) {
+        handlePointer(e.touches[0].clientX);
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchend', clearPointer, { passive: true });
+    canvas.addEventListener('touchcancel', clearPointer, { passive: true });
   }
 }
 

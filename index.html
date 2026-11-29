@@ -2,9 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Interactive multi-asset Monte Carlo retirement longevity forecaster with UK and US verified historical datasets (1928–2025). Runs 100% locally and offline." />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Can I Retire" />
   <title>Can I Retire — Retirement Longevity &amp; Multi-Asset Monte Carlo Forecaster</title>
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -21,6 +28,9 @@
     </div>
     <div class="header-actions">
       <div class="dataset-switcher" id="dataset-switcher" role="group" aria-label="Historical Dataset Region"></div>
+      <button class="btn" id="btn-install-pwa" style="display:none;" title="Install Can I Retire as an offline app on your device">
+        <span>📲 Install App</span>
+      </button>
       <button class="btn" id="btn-open-disclaimer" title="View Financial Disclaimer &amp; Terms of Use">
         <span>⚠️ Disclaimer</span>
       </button>
@@ -33,8 +43,14 @@
     </div>
   </header>
 
+  <!-- Mobile View Switcher (visible on phones & tablets <= 980px) -->
+  <nav class="mobile-view-nav" id="mobile-view-nav" aria-label="Mobile View Switcher">
+    <button type="button" class="mobile-view-btn active" data-mobile-view="charts" aria-pressed="true">📊 Forecast &amp; Charts</button>
+    <button type="button" class="mobile-view-btn" data-mobile-view="controls" aria-pressed="false">⚙️ Edit Parameters</button>
+  </nav>
+
   <!-- Main Responsive Dashboard -->
-  <main class="dashboard-container">
+  <main class="dashboard-container mobile-show-charts" id="dashboard-container">
     <!-- Left Sidebar: Retirement Parameters & Stress Controls -->
     <aside class="controls-panel" aria-label="Simulation Parameters">
       <!-- 1. Timeline & Ages -->
@@ -289,6 +305,13 @@
           <input type="checkbox" id="input-real-terms" checked />
           <span>Display all projections in Real Terms (Today's Purchasing Power)</span>
         </label>
+      </div>
+
+      <div class="sidebar-footer-actions">
+        <button type="button" class="btn btn-subtle" id="btn-reset-defaults" title="Clear saved preferences and restore default parameters">
+          <span>↺ Reset Saved Defaults</span>
+        </button>
+        <a href="privacy.html" class="privacy-link" title="Read Privacy Policy (100% local, zero data collected)">🔒 Privacy Policy</a>
       </div>
     </aside>
 

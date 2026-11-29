@@ -258,9 +258,60 @@ input[type="range"]::-webkit-slider-thumb {
   background: #1e293b;
 }
 
+.alloc-bar-sm {
+  height: 7px;
+  margin: 6px 0 10px;
+}
+
 .alloc-seg-eq { background: #38bdf8; }
+.alloc-seg-gilts { background: #818cf8; }
+.alloc-seg-cash { background: #fbbf24; }
 .alloc-seg-bond { background: #fbbf24; }
 .alloc-seg-prop { background: #34d399; }
+.alloc-seg-comm { background: #f59e0b; }
+.alloc-seg-crypto { background: #f472b6; }
+
+.alloc-seg-us { background: #38bdf8; }
+.alloc-seg-uk { background: #34d399; }
+.alloc-seg-global { background: #a78bfa; }
+
+.alloc-seg-gold { background: #fbbf24; }
+.alloc-seg-silver { background: #cbd5e1; }
+.alloc-seg-platinum { background: #7dd3fc; }
+
+.sub-breakdown-box {
+  background: rgba(11, 17, 32, 0.65);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 10px;
+}
+
+.sub-breakdown-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+}
+
+.sub-badge {
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--accent-sky);
+  background: rgba(56, 189, 248, 0.12);
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.eff-pct {
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: 0.72rem;
+}
 
 .checkbox-row {
   display: flex;
@@ -507,7 +558,11 @@ canvas {
 .dot-emerald { background: #34d399; }
 .dot-sky { background: #7dd3fc; }
 .dot-cyan { background: #38bdf8; }
+.dot-indigo { background: #818cf8; }
 .dot-amber { background: #fbbf24; }
+.dot-gold { background: #f59e0b; }
+.dot-silver { background: #cbd5e1; }
+.dot-pink { background: #f472b6; }
 .dot-red { background: #f87171; }
 .dot-violet { background: #a78bfa; }
 
@@ -531,7 +586,7 @@ canvas {
 /* Secondary Dual Grid (Insights & Historical Summary) */
 .secondary-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.25fr 0.95fr;
   gap: 20px;
 }
 
@@ -552,15 +607,19 @@ canvas {
   justify-content: space-between;
 }
 
+.table-responsive {
+  overflow-x: auto;
+}
+
 .stats-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.81rem;
+  font-size: 0.8rem;
 }
 
 .stats-table th,
 .stats-table td {
-  padding: 8px 6px;
+  padding: 7px 6px;
   text-align: right;
   border-bottom: 1px solid var(--border-subtle);
   font-variant-numeric: tabular-nums;
@@ -575,7 +634,7 @@ canvas {
 .stats-table th {
   color: var(--text-muted);
   font-weight: 600;
-  font-size: 0.75rem;
+  font-size: 0.73rem;
   text-transform: uppercase;
 }
 
@@ -608,6 +667,10 @@ canvas {
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.75);
 }
 
+.modal-content.modal-wide {
+  max-width: 1320px;
+}
+
 .modal-header {
   padding: 16px 22px;
   border-bottom: 1px solid var(--border-subtle);
@@ -625,10 +688,25 @@ canvas {
 }
 
 .data-scroll {
-  max-height: 360px;
-  overflow-y: auto;
+  max-height: 440px;
+  overflow: auto;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
+}
+
+.modal-hist-table th {
+  position: sticky;
+  top: 0;
+  background: #0f172a;
+  z-index: 2;
+  white-space: nowrap;
+}
+
+.modal-hist-table .tbl-input {
+  min-width: 68px;
+  padding: 5px 6px;
+  font-size: 0.8rem;
+  text-align: right;
 }
 
 /* Startup Financial Disclaimer Modal */

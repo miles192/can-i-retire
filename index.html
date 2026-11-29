@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Can I Retire — Retirement Longevity &amp; Monte Carlo Stress Forecaster</title>
+  <title>Can I Retire — Retirement Longevity &amp; Multi-Asset Monte Carlo Forecaster</title>
   <link rel="icon" type="image/svg+xml" href="logo.svg" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -16,14 +16,14 @@
       </div>
       <div class="brand-text">
         <h1>Can I Retire</h1>
-        <p>Monte Carlo Stress Engine • Historical Equities, Interest Rates, Property &amp; State Pension</p>
+        <p>Monte Carlo Stress Engine • US/UK/Global Shares, UK Gilts, UK Interest &amp; Housing, Gold/Silver/Platinum &amp; Crypto</p>
       </div>
     </div>
     <div class="header-actions">
       <button class="btn" id="btn-open-disclaimer" title="View Financial Disclaimer &amp; Terms of Use">
         <span>⚠️ Disclaimer</span>
       </button>
-      <button class="btn" id="btn-open-data" title="View, Edit or Import Historical Market Data (1928–2025)">
+      <button class="btn" id="btn-open-data" title="View, Edit, Import or Export Historical Market Data (1928–2025)">
         <span>📊 Historical Data Manager (1928–2025)</span>
       </button>
       <button class="btn btn-primary" id="btn-reseed" title="Run a fresh Monte Carlo random seed">
@@ -93,40 +93,140 @@
         </div>
       </div>
 
-      <!-- 3. Asset Allocation (Stocks, Interest/Bonds, Property) -->
+      <!-- 3. Portfolio Asset Class Allocation -->
       <div class="control-section">
         <div class="section-header">
-          <span class="section-title">3. Portfolio &amp; Property Mix</span>
+          <span class="section-title">3. Portfolio Asset Allocation</span>
+          <span class="sub-badge" id="val-total-alloc">100%</span>
         </div>
         <div class="alloc-bar" aria-hidden="true">
-          <div class="alloc-seg-eq" id="alloc-seg-eq" style="width: 60%"></div>
-          <div class="alloc-seg-bond" id="alloc-seg-bond" style="width: 25%"></div>
-          <div class="alloc-seg-prop" id="alloc-seg-prop" style="width: 15%"></div>
+          <div class="alloc-seg-eq" id="alloc-seg-eq" style="width: 55%" title="Stocks / Shares"></div>
+          <div class="alloc-seg-gilts" id="alloc-seg-gilts" style="width: 15%" title="UK Gilts"></div>
+          <div class="alloc-seg-cash" id="alloc-seg-cash" style="width: 5%" title="UK Interest / Cash"></div>
+          <div class="alloc-seg-prop" id="alloc-seg-prop" style="width: 15%" title="UK Housing / Property"></div>
+          <div class="alloc-seg-comm" id="alloc-seg-comm" style="width: 8%" title="Commodities (Gold/Silver/Platinum)"></div>
+          <div class="alloc-seg-crypto" id="alloc-seg-crypto" style="width: 2%" title="Crypto"></div>
         </div>
+
         <div class="field-group">
           <label class="field-label" for="input-eq-pct">
-            <span><span class="dot dot-cyan"></span>Equities / Stock Market</span>
-            <span class="field-val" id="val-eq-pct">60%</span>
+            <span><span class="dot dot-cyan"></span>Stocks / Equities</span>
+            <span class="field-val" id="val-eq-pct">55%</span>
           </label>
-          <input type="range" id="input-eq-pct" value="60" min="0" max="100" step="5" />
+          <input type="range" id="input-eq-pct" value="55" min="0" max="100" step="1" />
         </div>
+
         <div class="field-group">
-          <label class="field-label" for="input-bond-pct">
-            <span><span class="dot dot-amber"></span>Cash / Interest / Gilts</span>
-            <span class="field-val" id="val-bond-pct">25%</span>
+          <label class="field-label" for="input-gilts-pct">
+            <span><span class="dot dot-indigo"></span>UK Gilts (Gov Bonds)</span>
+            <span class="field-val" id="val-gilts-pct">15%</span>
           </label>
-          <input type="range" id="input-bond-pct" value="25" min="0" max="100" step="5" />
+          <input type="range" id="input-gilts-pct" value="15" min="0" max="100" step="1" />
         </div>
+
+        <div class="field-group">
+          <label class="field-label" for="input-cash-pct">
+            <span><span class="dot dot-amber"></span>UK Cash / Base Interest</span>
+            <span class="field-val" id="val-cash-pct">5%</span>
+          </label>
+          <input type="range" id="input-cash-pct" value="5" min="0" max="100" step="1" />
+        </div>
+
         <div class="field-group">
           <label class="field-label" for="input-prop-pct">
-            <span><span class="dot dot-emerald"></span>Property / Real Estate</span>
+            <span><span class="dot dot-emerald"></span>UK Housing / Property</span>
             <span class="field-val" id="val-prop-pct">15%</span>
           </label>
-          <input type="range" id="input-prop-pct" value="15" min="0" max="100" step="5" />
+          <input type="range" id="input-prop-pct" value="15" min="0" max="100" step="1" />
         </div>
-        <div class="field-grid" style="margin-top:8px;">
+
+        <div class="field-group">
+          <label class="field-label" for="input-comm-pct">
+            <span><span class="dot dot-gold"></span>Commodities (Precious Metals)</span>
+            <span class="field-val" id="val-comm-pct">8%</span>
+          </label>
+          <input type="range" id="input-comm-pct" value="8" min="0" max="100" step="1" />
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="input-crypto-pct">
+            <span><span class="dot dot-pink"></span>Crypto (Bitcoin / Digital)</span>
+            <span class="field-val" id="val-crypto-pct">2%</span>
+          </label>
+          <input type="range" id="input-crypto-pct" value="2" min="0" max="100" step="1" />
+        </div>
+
+        <!-- 3A. Regional Share Breakdown (US, UK, Global) -->
+        <div class="sub-breakdown-box">
+          <div class="sub-breakdown-header">
+            <span>🌍 Share Region Breakdown (% of Stocks)</span>
+            <span class="sub-badge" id="val-eq-region-summary">US 50 / UK 25 / GL 25</span>
+          </div>
+          <div class="alloc-bar alloc-bar-sm" aria-hidden="true">
+            <div class="alloc-seg-us" id="alloc-seg-us" style="width: 50%"></div>
+            <div class="alloc-seg-uk" id="alloc-seg-uk" style="width: 25%"></div>
+            <div class="alloc-seg-global" id="alloc-seg-global" style="width: 25%"></div>
+          </div>
           <div class="field-group">
-            <label class="field-label" for="input-prop-yield">Property Net Yield (%/yr)</label>
+            <label class="field-label" for="input-us-eq-weight">
+              <span><span class="dot dot-cyan"></span>US Shares (S&amp;P 500)</span>
+              <span class="field-val" id="val-us-eq-weight">50% <small class="eff-pct">(27.5% pot)</small></span>
+            </label>
+            <input type="range" id="input-us-eq-weight" value="50" min="0" max="100" step="5" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-uk-eq-weight">
+              <span><span class="dot dot-emerald"></span>UK Shares (FTSE All-Share)</span>
+              <span class="field-val" id="val-uk-eq-weight">25% <small class="eff-pct">(13.8% pot)</small></span>
+            </label>
+            <input type="range" id="input-uk-eq-weight" value="25" min="0" max="100" step="5" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-global-eq-weight">
+              <span><span class="dot dot-violet"></span>Global Shares (MSCI World)</span>
+              <span class="field-val" id="val-global-eq-weight">25% <small class="eff-pct">(13.8% pot)</small></span>
+            </label>
+            <input type="range" id="input-global-eq-weight" value="25" min="0" max="100" step="5" />
+          </div>
+        </div>
+
+        <!-- 3B. Commodities Breakdown (Gold, Silver, Platinum) -->
+        <div class="sub-breakdown-box">
+          <div class="sub-breakdown-header">
+            <span>🪙 Commodities Breakdown (% of Metals)</span>
+            <span class="sub-badge" id="val-comm-metal-summary">Au 60 / Ag 25 / Pt 15</span>
+          </div>
+          <div class="alloc-bar alloc-bar-sm" aria-hidden="true">
+            <div class="alloc-seg-gold" id="alloc-seg-gold" style="width: 60%"></div>
+            <div class="alloc-seg-silver" id="alloc-seg-silver" style="width: 25%"></div>
+            <div class="alloc-seg-platinum" id="alloc-seg-platinum" style="width: 15%"></div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-gold-weight">
+              <span><span class="dot dot-gold"></span>Gold Bullion</span>
+              <span class="field-val" id="val-gold-weight">60% <small class="eff-pct">(4.8% pot)</small></span>
+            </label>
+            <input type="range" id="input-gold-weight" value="60" min="0" max="100" step="5" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-silver-weight">
+              <span><span class="dot dot-silver"></span>Silver Bullion</span>
+              <span class="field-val" id="val-silver-weight">25% <small class="eff-pct">(2.0% pot)</small></span>
+            </label>
+            <input type="range" id="input-silver-weight" value="25" min="0" max="100" step="5" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="input-platinum-weight">
+              <span><span class="dot dot-sky"></span>Platinum</span>
+              <span class="field-val" id="val-platinum-weight">15% <small class="eff-pct">(1.2% pot)</small></span>
+            </label>
+            <input type="range" id="input-platinum-weight" value="15" min="0" max="100" step="5" />
+          </div>
+        </div>
+
+        <div class="field-grid" style="margin-top:10px;">
+          <div class="field-group">
+            <label class="field-label" for="input-prop-yield">UK Housing Net Yield (%/yr)</label>
             <input type="number" id="input-prop-yield" value="2.5" step="0.5" min="0" max="12" />
           </div>
           <div class="field-group">
@@ -153,7 +253,7 @@
         </div>
         <label class="checkbox-row" for="input-triple-lock">
           <input type="checkbox" id="input-triple-lock" checked />
-          <span>State Pension Triple-Lock Escalation (min 2.5% / CPI)</span>
+          <span>UK State Pension Triple-Lock Escalation (min 2.5% / CPI)</span>
         </label>
         <div class="field-grid" style="margin-top:10px;">
           <div class="field-group">
@@ -248,14 +348,14 @@
         <div>
           <span style="font-size:0.78rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent-sky);font-weight:700;">Macro Stress Scenario Overlay</span>
           <p id="stress-desc" style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
-            Standard random block bootstrap or parametric sampling with no artificial early-retirement shock.
+            Standard random block bootstrap or parametric sampling across US/UK/Global stocks, UK Gilts, UK Housing, Commodities &amp; Crypto.
           </p>
         </div>
         <div class="stress-pills" role="group" aria-label="Stress Scenario Presets">
           <button class="stress-pill active" data-stress="baseline">Baseline Market</button>
-          <button class="stress-pill" data-stress="stagflation70s">🔥 1970s Stagflation</button>
+          <button class="stress-pill" data-stress="stagflation70s">🔥 1970s UK Stagflation</button>
           <button class="stress-pill" data-stress="gfc2008">📉 2008 GFC + Low Rates</button>
-          <button class="stress-pill" data-stress="year1Crash">⚡ Year-1 Crash (-35%)</button>
+          <button class="stress-pill" data-stress="year1Crash">⚡ Multi-Asset &amp; Gilt Shock</button>
           <button class="stress-pill" data-stress="prolongedInflation">📈 +3% Inflation Regime</button>
         </div>
       </div>
@@ -267,7 +367,7 @@
             <button class="chart-tab active" data-tab="fan" role="tab">📈 Monte Carlo Wealth Fan</button>
             <button class="chart-tab" data-tab="survival" role="tab">🛡️ Solvency Survival &amp; Ruin</button>
             <button class="chart-tab" data-tab="cashflow" role="tab">💷 Annual Income &amp; Drawdown</button>
-            <button class="chart-tab" data-tab="historical" role="tab">🏛️ Historical Backtest (1928–2025)</button>
+            <button class="chart-tab" data-tab="historical" role="tab">🏛️ Historical Data &amp; Backtest (1928–2025)</button>
           </div>
           <div class="chart-controls" id="chart-subcontrols"></div>
         </div>
@@ -280,25 +380,28 @@
         <div class="chart-legend" id="chart-legend"></div>
       </div>
 
-      <!-- Bottom Secondary Tables: Historical Macro Statistics & Age-by-Age Solvency -->
+      <!-- Bottom Secondary Tables: Historical Multi-Asset Statistics & Age-by-Age Solvency -->
       <div class="secondary-grid">
         <div class="info-card">
           <h3>
             <span>Historical Dataset Calibration (1928–2025)</span>
-            <span style="font-size:0.75rem;color:var(--text-muted);font-weight:500;">Annual Nominal %</span>
+            <span style="font-size:0.75rem;color:var(--text-muted);font-weight:500;">Nominal % (Local Index Currency)</span>
           </h3>
-          <table class="stats-table">
-            <thead>
-              <tr>
-                <th>Asset / Macro Factor</th>
-                <th>Mean</th>
-                <th>Std Dev</th>
-                <th>Worst Yr</th>
-                <th>Best Yr</th>
-              </tr>
-            </thead>
-            <tbody id="macro-stats-tbody"></tbody>
-          </table>
+          <div class="table-responsive">
+            <table class="stats-table">
+              <thead>
+                <tr>
+                  <th>Asset / Macro Factor</th>
+                  <th>Portfolio Wt</th>
+                  <th title="Arithmetic Mean / Geometric Compound Annual Growth Rate (CAGR)">Arith / CAGR</th>
+                  <th>Std Dev</th>
+                  <th>Worst Yr</th>
+                  <th>Best Yr</th>
+                </tr>
+              </thead>
+              <tbody id="macro-stats-tbody"></tbody>
+            </table>
+          </div>
         </div>
 
         <div class="info-card">
@@ -368,12 +471,12 @@
 
   <!-- Modal for Inspecting, Editing, or Uploading Custom Historical Data -->
   <div class="modal-backdrop" id="data-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal-content">
+    <div class="modal-content modal-wide">
       <div class="modal-header">
         <div>
-          <h2 id="modal-title" style="font-size:1.05rem;">Historical Market &amp; Macroeconomic Dataset</h2>
+          <h2 id="modal-title" style="font-size:1.05rem;">Historical Market &amp; UK Macroeconomic Dataset (1928–2025)</h2>
           <p style="font-size:0.78rem;color:var(--text-muted);">
-            Edit annual Equity Returns, Interest Rates, Property Growth, and CPI Inflation or import a custom CSV (`year,equity,interest,property,inflation`).
+            Edit annual US/UK/Global Share Returns, UK Gilts, UK Base Interest Rate, UK Housing Growth, Gold, Silver, Platinum, Crypto, and UK CPI Inflation, or import/export CSV.
           </p>
         </div>
         <button class="btn" id="btn-close-modal">✕ Close</button>
@@ -387,19 +490,27 @@
               <span>📂 Import CSV</span>
               <input type="file" id="csv-file-input" accept=".csv,.txt" style="display:none;" />
             </label>
+            <button class="btn" id="btn-export-csv">⬇ Export CSV</button>
           </div>
           <button class="btn btn-primary" id="btn-save-hist-data">✓ Apply Dataset &amp; Recalculate</button>
         </div>
 
         <div class="data-scroll">
-          <table class="stats-table">
+          <table class="stats-table modal-hist-table">
             <thead>
               <tr>
                 <th>Year</th>
-                <th>Equity Return (%)</th>
-                <th>Interest / Bond Yield (%)</th>
-                <th>Property Growth (%)</th>
-                <th>CPI Inflation (%)</th>
+                <th>US Shares (%)</th>
+                <th>UK Shares (%)</th>
+                <th>Global Shares (%)</th>
+                <th>UK Gilts (%)</th>
+                <th>UK Interest (%)</th>
+                <th>UK Housing (%)</th>
+                <th>Gold (%)</th>
+                <th>Silver (%)</th>
+                <th>Platinum (%)</th>
+                <th>Crypto (%)</th>
+                <th>UK CPI (%)</th>
               </tr>
             </thead>
             <tbody id="modal-data-tbody"></tbody>

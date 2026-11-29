@@ -8,59 +8,94 @@
 >
 > Historical returns (equities, interest rates, property prices, and inflation) and stochastic simulations do not guarantee future performance. The authors and contributors accept no liability whatsoever for any financial loss, action, or life decision taken in reliance on these projections.
 
-An interactive **Retirement Longevity & Multi-Asset Monte Carlo Stress Forecaster** web application. It simulates pension pot sustainability across thousands of macroeconomic trajectories using multi-source verified historical data (1928–2025) across **US, UK & Global Shares**, **UK Gilts**, **UK Base Interest Rates**, **UK Housing Prices**, **Precious Metal Commodities (Gold, Silver, Platinum)**, **Cryptocurrency (Bitcoin)**, **UK ONS Inflation**, and **UK State Pension Triple-Lock** escalation rules.
+An interactive **Retirement Longevity & Multi-Asset Monte Carlo Stress Forecaster** web application with an **extensible Historical Dataset Plugin Framework**. Users can switch between regional macroeconomic datasets—currently **United Kingdom (UK, default)** and **United States (US)**—simulating pension pot sustainability across thousands of macroeconomic trajectories using multi-source verified historical data (1928–2025) across regional/global equities, government bonds, cash interest rates, housing prices, precious metal commodities (**Gold, Silver, Platinum**), **Cryptocurrency (Bitcoin)**, regional CPI inflation, and public pension / Social Security rules.
+
+## Extensible Historical Dataset Plugin Framework
+
+Historical datasets are modular plugins registered with `window.HistoricalDatasetRegistry` (`datasets/registry.js`), layered over shared global asset series (`datasets/shared-global-data.js`):
+
+- `datasets/registry.js` — Plugin registry (`register`, `get`, `getAll`, `getDefault`, `getData`, `getColumns`)
+- `datasets/shared-global-data.js` — Shared global annual series (1928–2025): S&P 500 (`usEquity`), MSCI World (`globalEquity`), Gold, Silver, Platinum, and Bitcoin (`crypto`)
+- `datasets/uk.js` — **United Kingdom (UK)** plugin *(default)*: BoE Bank Rate, UK ONS CPI, Nationwide UK HPI, UK Gilts, FTSE All-Share (`usEquity` + `ukEquity` + `globalEquity` stock mix), UK State Pension Triple-Lock, GBP (`£`), and UK stress scenarios
+- `datasets/us.js` — **United States (US)** plugin: US 3-Month T-Bill Rate, US BLS CPI-U, Case-Shiller US HPI, US 10-Year Treasuries (`usEquity` + `globalEquity` stock mix), US Social Security CPI-COLA, USD (`$`), and US stress scenarios
+
+### Adding a New Regional Dataset Plugin
+
+To add another country or region (e.g., Europe, Australia, Canada, Japan):
+1. Create `datasets/<id>.js` and call `window.HistoricalDatasetRegistry.register({ id, name, shortName, flag, currency, equityMarkets, macroAssets, publicPension, ui, regionalData, stressScenarios })`.
+2. Add `<script src="datasets/<id>.js"></script>` in `index.html` after `datasets/shared-global-data.js`.
+3. The header dataset switcher, equity region sliders, currency symbols, stress presets, charts, calibration table, and CSV Data Manager automatically adapt to the new plugin.
 
 ## Historical Data Sources & Validation Policy
 
-Because retirement longevity planning is a life-critical financial decision, **no historical return data is invented, extrapolated, or backfilled** for years prior to an asset's verified benchmark inception. Any year where a verified primary benchmark series is unavailable is explicitly set to `null` (and empty `""` in `sample-historical-data.csv`).
+Because retirement longevity planning is a life-critical financial decision, **no historical return data is invented, extrapolated, or backfilled** for years prior to an asset's verified benchmark inception. Any year where a verified primary benchmark series is unavailable is explicitly set to `null` (and empty `""` in exported CSVs).
 
-| Series Key | Asset / Macro Series | Verified Coverage | Valid Years | Primary Sources & Cross-Checks |
+### Shared Global Series (All Plugins)
+
+| Series Key | Asset Series | Verified Coverage | Valid Years | Primary Sources & Cross-Checks |
 | :--- | :--- | :---: | :---: | :--- |
 | `usEquity` | **US Shares** (S&P 500 Total Return incl. Dividends) | `1928–2025` | 98 | NYU Stern School of Business (Prof. Aswath Damodaran `histretSP.html`), S&P Dow Jones Indices, SimianX |
-| `ukEquity` | **UK Shares** (FT 30 `1970–1983`, FTSE 100 `1984–1988`, FTSE All-Share Total Return `1989–2025`) | `1970–2025` (`1928–1969: null`) | 56 | London Stock Exchange (FT 30 / FTSE 100 historical tables), FTSE Russell, Vanguard / Servo Private Wealth, Edale Wealth |
 | `globalEquity` | **Global Shares** (MSCI World Index Gross Total Return incl. Dividends) | `1970–2025` (`1928–1969: null`) | 56 | MSCI Official Annual Returns (index inception Dec 31, 1969) |
-| `gilts` | **UK Gilts** (FTSE Actuaries UK Conventional Gilts All Stocks Total Return %) | `2007–2025` (`1928–2006: null`) | 19 | FTSE Russell, BlackRock iShares Core UK Gilts UCITS ETF (`IGLT`) factsheet, Davy UK GPS Funds, Edale Wealth |
-| `ukInterest` | **UK Base Interest Rate** (Bank of England Official Bank Rate / MLR Annual Average %) | `1928–2025` | 98 | Bank of England (`baserate.xls` official Bank Rate history since 1694), EconomicsHelp, Edale Wealth |
-| `ukHousing` | **UK Housing** (Nationwide UK House Price Index Q4 Annual % Change) | `1953–2025` (`1928–1952: null`) | 73 | Nationwide Building Society House Price Index (historical series starts Q4 1952) |
 | `gold` | **Gold Bullion** (LBMA Gold Price PM & NYU Stern Historical Gold Return %) | `1928–2025` | 98 | London Bullion Market Association (LBMA), NYU Stern (`histretSP.html`), World Gold Council |
 | `silver` | **Silver Bullion** (LBMA / Spot Silver Annual % Change) | `1969–2025` (`1928–1968: null`) | 57 | LBMA Silver Price, MetalCharts (`metalcharts.org`), QuantifiedStrategies |
 | `platinum` | **Platinum Bullion** (LBMA / Johnson Matthey Platinum Annual % Change) | `1972–2025` (`1928–1971: null`) | 54 | LBMA Platinum Price, Johnson Matthey, MetalCharts (`metalcharts.org`) |
 | `crypto` | **Cryptocurrency** (Bitcoin Full Calendar-Year Return %) | `2011–2025` (`1928–2010: null`) | 15 | Coin Metrics, CoinMarketCap, Bitstamp / Bitfinex (Mt. Gox launched July 2010; 2011 is the first full calendar year) |
+
+### United Kingdom (`uk`, Default) Regional Series
+
+| Series Key | Asset / Macro Series | Verified Coverage | Valid Years | Primary Sources & Cross-Checks |
+| :--- | :--- | :---: | :---: | :--- |
+| `ukEquity` | **UK Shares** (FT 30 `1970–1983`, FTSE 100 `1984–1988`, FTSE All-Share Total Return `1989–2025`) | `1970–2025` (`1928–1969: null`) | 56 | London Stock Exchange (FT 30 / FTSE 100 historical tables), FTSE Russell, Vanguard / Servo Private Wealth, Edale Wealth |
+| `govBonds` (`gilts`) | **UK Gilts** (FTSE Actuaries UK Conventional Gilts All Stocks Total Return %) | `2007–2025` (`1928–2006: null`) | 19 | FTSE Russell, BlackRock iShares Core UK Gilts UCITS ETF (`IGLT`) factsheet, Davy UK GPS Funds, Edale Wealth |
+| `cashInterest` (`ukInterest`) | **UK Base Interest Rate** (Bank of England Official Bank Rate / MLR Annual Average %) | `1928–2025` | 98 | Bank of England (`baserate.xls` official Bank Rate history since 1694), EconomicsHelp, Edale Wealth |
+| `housing` (`ukHousing`) | **UK Housing** (Nationwide UK House Price Index Q4 Annual % Change) | `1953–2025` (`1928–1952: null`) | 73 | Nationwide Building Society House Price Index (historical series starts Q4 1952) |
 | `inflation` | **UK Inflation** (ONS Composite Price Index `1928–1988` & ONS Headline CPI `1989–2025`) | `1928–2025` | 98 | UK Office for National Statistics (ONS Composite Price Index & CPI series `D7G7`) |
+
+### United States (`us`) Regional Series
+
+| Series Key | Asset / Macro Series | Verified Coverage | Valid Years | Primary Sources & Cross-Checks |
+| :--- | :--- | :---: | :---: | :--- |
+| `govBonds` (`usTreasuries`) | **US 10-Year Treasury Bonds** (Annual Total Return %) | `1928–2025` | 98 | NYU Stern (Prof. Aswath Damodaran `histretSP.html`, Jan 2026 update) |
+| `cashInterest` (`usTBill`) | **US 3-Month Treasury Bill** (Annual Average Rate %) | `1928–2025` | 98 | NYU Stern (Prof. Aswath Damodaran `histretSP.html`, Jan 2026 update) & Federal Reserve FRED |
+| `housing` (`usHousing`) | **US Housing** (S&P CoreLogic Case-Shiller U.S. National HPI / Shiller Historical Series Annual % Change) | `1928–2025` | 98 | NYU Stern (`histretSP.html`, Jan 2026 update) / Robert Shiller Historical US Home Price Index |
+| `inflation` | **US Inflation** (BLS CPI-U All Urban Consumers Annual Average % Change) | `1928–2025` | 98 | U.S. Bureau of Labor Statistics (BLS) via Federal Reserve Bank of Minneapolis (`consumer-price-index-1913-`) |
 
 ### How Missing (`null`) Pre-Benchmark Years Are Handled
 
 1. **Summary Statistics & Pairwise Correlations (`computeStats`)**: Arithmetic mean, **Geometric CAGR** (annualized compound growth rate accounting for volatility drag), standard deviation, min/max, and pairwise correlations (both arithmetic and log-return `ln(1 + r/100)`) are calculated strictly over each series' verified non-`null` years and overlapping year pairs.
 2. **Historical Cohort Backtests (`runHistoricalCohorts` & `computeAnnualPortfolioReturn`)**:
    - **No Circular Wrap-Around (`2025 → 1928`)**: Historical cohort survival rates and worst/median/best rankings are evaluated strictly across **complete, non-wrapped historical cohorts** whose full retirement horizon fits within `1928–2025` (e.g., `1928–1989` for a 37-year horizon). Partial modern cohorts (such as the `2000 Dot-Com Peak`, which has 26 years of verified data through `2025`) are simulated only over their actual elapsed years (`2000–2025`) and plotted up to `2025` without splicing into `1928`.
-   - **Pre-Benchmark Year Weight Redistribution**: When replaying a historical cohort year prior to an asset's benchmark start (for example, before 2011 for Crypto, before 2007 for Gilts, before 1970 for UK/Global Shares, or before 1953 for UK Housing), the unavailable series is never given a fabricated return—instead, sub-weights within Equities or Commodities normalize across available series in that year, and any unavailable top-level asset class weight is proportionally redistributed across the active asset classes with verified data in that year.
+   - **Pre-Benchmark Year Weight Redistribution**: When replaying a historical cohort year prior to an asset's benchmark start (for example, before 2011 for Crypto, before 2007 for UK Gilts, before 1970 for UK/Global Shares, or before 1953 for UK Housing), the unavailable series is never given a fabricated return—instead, sub-weights within Equities or Commodities normalize across available series in that year, and any unavailable top-level asset class weight is proportionally redistributed across the active asset classes with verified data in that year.
 3. **Future Retirement Monte Carlo Simulations (`generateMacroPath`)**:
    - **Synchronized Block Bootstrap (No `2025 → 1928` Wrap)**: Contiguous 3-year blocks are sampled strictly within `0 .. N - blockSize`. When a sampled pre-1972 or pre-2011 block contains `null` values for newer benchmarks, all missing series in that year draw from a **single synchronized fallback block** (`post1972Rows` or `modernRows`) so cross-asset correlations are preserved.
 
 ## Features
 
-- **Flexible Portfolio, Tax & Sub-Allocation Controls**:
-  - **Top-Level Asset Class Mix (100%)**: Stocks, UK Gilts, UK Cash / Base Interest, UK Housing / Property, Precious Metal Commodities, and Crypto
-  - **Investment Region Breakdown (% of Stocks)**: US Shares %, UK Shares %, and Global Shares % (with live effective portfolio weight calculation)
+- **Selectable Regional Historical Datasets (Extensible Plugin Architecture)**:
+  - Switch seamlessly between **UK (Default, `£`)** and **US (`$`)** historical macroeconomic datasets from the top navigation bar.
+  - **UK Stock Mix**: Configurable blend of **US Shares (S&P 500)**, **UK Shares (FTSE All-Share)**, and **Global Shares (MSCI World)** alongside UK Gilts, BoE Base Rate, Nationwide UK Housing, UK ONS Inflation, and UK State Pension Triple-Lock.
+  - **US Stock Mix**: Configurable blend of **US Shares (S&P 500)** and **Global Shares (MSCI World)** alongside US 10-Year Treasuries, US 3-Month T-Bills, Case-Shiller US Housing, US BLS CPI-U Inflation, and US Social Security CPI-COLA.
+- **Flexible Portfolio & Sub-Allocation Controls**:
+  - **Top-Level Asset Class Mix (100%)**: Stocks, Government Bonds (UK Gilts / US Treasuries), Cash / Base Interest (BoE Rate / US T-Bills), Housing / Property, Precious Metal Commodities, and Crypto
+  - **Investment Region Breakdown (% of Stocks)**: Dynamically rendered from the active dataset plugin with live effective portfolio weight calculation
   - **Commodities Breakdown (% of Metals)**: Gold %, Silver %, and Platinum % (with live effective portfolio weight calculation)
-  - **UK Pot Withdrawal Tax Rate (`0%–45%`)**: Models effective UK income tax on pension pot drawdowns (e.g., `15%` after taking the 25% Pension Commencement Lump Sum tax-free at 20% basic rate), grossing up required withdrawals (`gross = net / (1 - taxRate)`) and tracking annual tax paid on the Cashflow chart.
 - **Monte Carlo Simulation Engine**:
-  - **Historical Block Bootstrap** (preserves multi-year inflation and sequence-of-returns clustering across all 11 series)
-  - **Log-Normal Correlated Parametric Monte Carlo** (11×11 Cholesky decomposition in log-return space `ln(1 + r/100)` across all asset classes and inflation, naturally capturing volatility drag $\mu - \frac{1}{2}\sigma^2$)
+  - **Historical Block Bootstrap** (preserves multi-year inflation and sequence-of-returns clustering across all active series)
+  - **Log-Normal Correlated Parametric Monte Carlo** (Cholesky decomposition in log-return space `ln(1 + r/100)` across all active asset classes and inflation, naturally capturing volatility drag $\mu - \frac{1}{2}\sigma^2$)
   - **IID Historical Sampling**
-- **Stress Scenario Overlays**:
+- **Region-Aware Stress Scenario Overlays**:
   - *Baseline Market Mix*
-  - *1970s UK Stagflation Sequence (actual 1973–1977 UK stagflation shock)*
-  - *2008 Global Financial Crisis + Low-Rate Decade*
-  - *2022-Style Multi-Asset & UK Gilt Shock*
+  - *1970s Stagflation Sequence (actual 1973–1977 UK or US stagflation shock)*
+  - *2008 Global Financial Crisis + Low-Rate / ZIRP Decade*
+  - *2022-Style Multi-Asset & Bond Shock (UK Gilt / US Treasury shock)*
   - *Persistent High Inflation (+3% Drift)*
 - **Interactive High-DPI Charting Suite**:
   1. **Monte Carlo Wealth Fan Chart** (5th–95th, 10th–90th, and 25th–75th interpolated percentile bands + sample trajectories)
   2. **Solvency Survival Curve & Depletion Age Histogram**
-  3. **Annual Cashflow & Income Breakdown** (Median vs. 10th Percentile Stress trajectory, including State Pension, Property Yield, Net Pot Drawdown, Tax on Pot Drawdown, and Unmet Shortfall)
-  4. **Historical Backtest & Multi-Asset Series Explorer (1928–2025)** with views for Cohort Trajectories, Regional Shares (US/UK/Global), UK Macro (Interest, Gilts, Housing & CPI), and Commodities & Crypto (Gold, Silver, Platinum, Crypto)
+  3. **Annual Cashflow & Income Breakdown** (Median vs. 10th Percentile Stress trajectory)
+  4. **Historical Backtest & Multi-Asset Series Explorer (1928–2025)** with views for Cohort Trajectories, Regional Shares, Regional Macro (Interest, Bonds, Housing & CPI), and Commodities & Crypto
 - **Historical Data Manager**:
-  - Inspect and edit all 11 annual historical series in-browser or import/export custom CSV datasets (`year,usEquity,ukEquity,globalEquity,gilts,ukInterest,ukHousing,gold,silver,platinum,crypto,inflation`).
+  - Inspect and edit all active annual historical series in-browser or import/export custom CSV datasets for the selected region.
 
 ## Quick Start
 

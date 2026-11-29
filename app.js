@@ -437,6 +437,28 @@
       runAndRefresh();
     });
 
+    // Startup Financial Disclaimer Modal open/accept with required user acknowledgment
+    const ackCheckbox = $('chk-ack-disclaimer');
+    const acceptBtn = $('btn-accept-disclaimer');
+    if (ackCheckbox && acceptBtn) {
+      ackCheckbox.addEventListener('change', () => {
+        acceptBtn.disabled = !ackCheckbox.checked;
+      });
+      acceptBtn.addEventListener('click', () => {
+        if (!ackCheckbox.checked) return;
+        $('disclaimer-modal').classList.remove('open');
+      });
+    }
+    if ($('btn-open-disclaimer')) {
+      $('btn-open-disclaimer').addEventListener('click', () => {
+        if (ackCheckbox && acceptBtn) {
+          ackCheckbox.checked = false;
+          acceptBtn.disabled = true;
+        }
+        $('disclaimer-modal').classList.add('open');
+      });
+    }
+
     // Historical Data Modal open/close
     $('btn-open-data').addEventListener('click', () => {
       populateHistoricalEditorTable();

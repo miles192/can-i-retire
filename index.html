@@ -3,20 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HorizonMC — Retirement Longevity & Monte Carlo Stress Forecaster</title>
+  <title>Can I Retire — Retirement Longevity &amp; Monte Carlo Stress Forecaster</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <!-- Top Navigation Header -->
   <header class="app-header">
     <div class="brand">
-      <div class="brand-icon">MC</div>
+      <div class="brand-icon" aria-hidden="true">
+        <img src="logo.svg" alt="Can I Retire Logo" class="brand-logo-svg" />
+      </div>
       <div class="brand-text">
-        <h1>HorizonMC Retirement Forecaster</h1>
+        <h1>Can I Retire</h1>
         <p>Monte Carlo Stress Engine • Historical Equities, Interest Rates, Property &amp; State Pension</p>
       </div>
     </div>
     <div class="header-actions">
+      <button class="btn" id="btn-open-disclaimer" title="View Financial Disclaimer &amp; Terms of Use">
+        <span>⚠️ Disclaimer</span>
+      </button>
       <button class="btn" id="btn-open-data" title="View, Edit or Import Historical Market Data (1928–2025)">
         <span>📊 Historical Data Manager (1928–2025)</span>
       </button>
@@ -316,6 +322,49 @@
       </div>
     </section>
   </main>
+
+  <!-- Startup Liability & Financial Advice Disclaimer Modal -->
+  <div class="modal-backdrop open" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="disclaimer-title">
+    <div class="modal-content disclaimer-modal-content">
+      <div class="modal-header disclaimer-header">
+        <div class="disclaimer-title-row">
+          <div class="disclaimer-icon" aria-hidden="true">
+            <img src="logo.svg" alt="" class="disclaimer-logo-svg" />
+          </div>
+          <div>
+            <span class="disclaimer-badge">Can I Retire • Important Legal &amp; Financial Notice</span>
+            <h2 id="disclaimer-title">For Illustrative &amp; Educational Purposes Only</h2>
+          </div>
+        </div>
+      </div>
+      <div class="modal-body disclaimer-body">
+        <p class="disclaimer-lead">
+          This retirement forecaster and Monte Carlo stress simulator is strictly an <strong>illustrative modelling tool</strong>—it does <strong>not</strong> constitute financial, investment, tax, or retirement planning advice.
+        </p>
+        <div class="disclaimer-callout">
+          <p>
+            <strong>Make real-life decisions with a licensed financial advisor—not some guy off the internet.</strong>
+          </p>
+          <p>
+            Major life decisions such as retiring, drawing down pension pots, adjusting asset allocations, or releasing property equity carry significant long-term risk and should always be made in consultation with a qualified, regulated, and licensed Independent Financial Advisor (IFA) or fiduciary professional.
+          </p>
+        </div>
+        <ul class="disclaimer-list">
+          <li><strong>No Liability or Warranty:</strong> Past historical returns (equities, interest rates, property prices, and inflation) and stochastic simulations do not guarantee future performance. The creator accepts zero liability for any financial loss or decision made based on these projections.</li>
+          <li><strong>Simplified Assumptions:</strong> Models use simplified tax, fee, inflation, and sequence-of-return assumptions that may not reflect your personal circumstances or future regulatory changes.</li>
+        </ul>
+        <label class="disclaimer-ack-row" for="chk-ack-disclaimer">
+          <input type="checkbox" id="chk-ack-disclaimer" />
+          <span>I acknowledge that this application is for illustrative purposes only, is not financial advice, and that any real-life retirement or investment decisions should be made with a licensed financial advisor—not some guy off the internet.</span>
+        </label>
+        <div class="disclaimer-actions">
+          <button class="btn btn-primary disclaimer-accept-btn" id="btn-accept-disclaimer" disabled>
+            I Understand &amp; Acknowledge — Enter Forecaster
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal for Inspecting, Editing, or Uploading Custom Historical Data -->
   <div class="modal-backdrop" id="data-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">

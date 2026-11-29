@@ -1,4 +1,12 @@
-# Can We Retire? (`can-we-retire`)
+# <img src="logo.svg" alt="Can I Retire Logo" width="38" align="center" /> Can I Retire (`can-i-retire`)
+
+> ⚠️ **Important Financial Disclaimer — Illustrative Purposes Only**
+>
+> This application and its Monte Carlo stress projections are provided **strictly for illustrative and educational modelling purposes only**. Nothing in this repository or web app constitutes financial, investment, tax, legal, or retirement planning advice.
+>
+> **Real-life financial and retirement decisions should always be made with the help of a qualified, regulated, and licensed financial advisor—not some guy off the internet.**
+>
+> Historical returns (equities, interest rates, property prices, and inflation) and stochastic simulations do not guarantee future performance. The authors and contributors accept no liability whatsoever for any financial loss, action, or life decision taken in reliance on these projections.
 
 An interactive **Retirement Longevity & Monte Carlo Stress Forecaster** web application. It simulates pension pot sustainability across thousands of macroeconomic trajectories using 98 years of historical data (1928–2025) for equities, interest rates / bond yields, residential property prices, CPI inflation, and State Pension escalation rules.
 

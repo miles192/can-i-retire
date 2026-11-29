@@ -56,17 +56,21 @@ body {
 }
 
 .brand-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #0284c7, #38bdf8 55%, #34d399);
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 800;
-  font-size: 18px;
-  color: #090d16;
-  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.3);
+  flex-shrink: 0;
+  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.28);
+  overflow: hidden;
+}
+
+.brand-logo-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .brand-text h1 {
@@ -625,6 +629,151 @@ canvas {
   overflow-y: auto;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
+}
+
+/* Startup Financial Disclaimer Modal */
+#disclaimer-modal {
+  z-index: 200;
+  background: rgba(6, 9, 16, 0.86);
+  backdrop-filter: blur(8px);
+}
+
+.disclaimer-modal-content {
+  max-width: 560px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(245, 158, 11, 0.15);
+}
+
+.disclaimer-header {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(244, 63, 94, 0.08));
+  border-bottom: 1px solid rgba(245, 158, 11, 0.28);
+}
+
+.disclaimer-title-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.disclaimer-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.disclaimer-logo-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.disclaimer-badge {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-amber);
+  margin-bottom: 2px;
+}
+
+#disclaimer-title {
+  font-size: 1.12rem;
+  color: var(--text-primary);
+}
+
+.disclaimer-body {
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.disclaimer-lead {
+  color: var(--text-primary);
+  font-size: 0.92rem;
+}
+
+.disclaimer-callout {
+  background: rgba(245, 158, 11, 0.08);
+  border-left: 3px solid var(--accent-amber);
+  border-radius: 6px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.disclaimer-callout strong {
+  color: #fde68a;
+  font-size: 0.94rem;
+}
+
+.disclaimer-list {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.disclaimer-list strong {
+  color: var(--text-secondary);
+}
+
+.disclaimer-ack-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  font-size: 0.83rem;
+  color: var(--text-primary);
+  line-height: 1.45;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.disclaimer-ack-row:hover {
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.disclaimer-ack-row input[type="checkbox"] {
+  margin-top: 2px;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent-amber);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.disclaimer-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.disclaimer-accept-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 11px 16px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.disclaimer-accept-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: grayscale(0.35);
 }
 
 /* Responsive Breakpoints */

@@ -32,33 +32,35 @@ Because retirement longevity planning is a life-critical financial decision, **n
 
 ### Shared Global Series (All Plugins)
 
-| Series Key | Asset Series | Verified Coverage | Valid Years | Primary Sources & Cross-Checks |
+| Series Key | Asset Series | Verified Coverage | Valid Years | Primary Sources & License |
 | :--- | :--- | :---: | :---: | :--- |
-| `usEquity` | **US Shares** (S&P 500 Total Return incl. Dividends) | `1928–2025` | 98 | NYU Stern School of Business (Prof. Aswath Damodaran `histretSP.html`), S&P Dow Jones Indices, SimianX |
-| `globalEquity` | **Global Shares** (MSCI World Index Gross Total Return incl. Dividends) | `1970–2025` (`1928–1969: null`) | 56 | MSCI Official Annual Returns (index inception Dec 31, 1969) |
-| `gold` | **Gold Bullion** (LBMA Gold Price PM & NYU Stern Historical Gold Return %) | `1928–2025` | 98 | London Bullion Market Association (LBMA), NYU Stern (`histretSP.html`), World Gold Council |
-| `silver` | **Silver Bullion** (LBMA / Spot Silver Annual % Change) | `1969–2025` (`1928–1968: null`) | 57 | LBMA Silver Price, MetalCharts (`metalcharts.org`), QuantifiedStrategies |
-| `platinum` | **Platinum Bullion** (LBMA / Johnson Matthey Platinum Annual % Change) | `1972–2025` (`1928–1971: null`) | 54 | LBMA Platinum Price, Johnson Matthey, MetalCharts (`metalcharts.org`) |
-| `crypto` | **Cryptocurrency** (Bitcoin Full Calendar-Year Return %) | `2011–2025` (`1928–2010: null`) | 15 | Coin Metrics, CoinMarketCap, Bitstamp / Bitfinex (Mt. Gox launched July 2010; 2011 is the first full calendar year) |
+| `usEquity` | **US Shares** (Broad Large-Cap Total Return incl. Dividends) | `1928–2025` | 98 | Historical US Large-Cap Total Return compilation |
+| `globalEquity` | **Global Shares** (Developed Markets Gross Total Return incl. Dividends) | `1970–2025` (`1928–1969: null`) | 56 | Historical Global Developed Markets Total Return |
+| `gold` | **Gold Bullion** (Dec-to-Dec Annual % Change) | `1961–2025` (`1928–1960: null`) | 65 | World Bank Commodity Price Data ("The Pink Sheet", **CC BY 4.0**) |
+| `silver` | **Silver Bullion** (Dec-to-Dec Annual % Change) | `1961–2025` (`1928–1960: null`) | 65 | World Bank Commodity Price Data ("The Pink Sheet", **CC BY 4.0**) |
+| `platinum` | **Platinum Bullion** (Dec-to-Dec Annual % Change) | `1961–2025` (`1928–1960: null`) | 65 | World Bank Commodity Price Data ("The Pink Sheet", **CC BY 4.0**) |
+| `crypto` | **Cryptocurrency** (Spot Bitcoin Full Calendar-Year Return %) | `2011–2025` (`1928–2010: null`) | 15 | Public spot Bitcoin calendar-year market returns |
 
 ### United Kingdom (`uk`, Default) Regional Series
 
-| Series Key | Asset / Macro Series | Verified Coverage | Valid Years | Primary Sources & Cross-Checks |
+| Series Key | Asset / Macro Series | Verified Coverage | Valid Years | Primary Sources & License |
 | :--- | :--- | :---: | :---: | :--- |
-| `ukEquity` | **UK Shares** (FT 30 `1970–1983`, FTSE 100 `1984–1988`, FTSE All-Share Total Return `1989–2025`) | `1970–2025` (`1928–1969: null`) | 56 | London Stock Exchange (FT 30 / FTSE 100 historical tables), FTSE Russell, Vanguard / Servo Private Wealth, Edale Wealth |
-| `govBonds` (`gilts`) | **UK Gilts** (FTSE Actuaries UK Conventional Gilts All Stocks Total Return %) | `2007–2025` (`1928–2006: null`) | 19 | FTSE Russell, BlackRock iShares Core UK Gilts UCITS ETF (`IGLT`) factsheet, Davy UK GPS Funds, Edale Wealth |
-| `cashInterest` (`ukInterest`) | **UK Base Interest Rate** (Bank of England Official Bank Rate / MLR Annual Average %) | `1928–2025` | 98 | Bank of England (`baserate.xls` official Bank Rate history since 1694), EconomicsHelp, Edale Wealth |
-| `housing` (`ukHousing`) | **UK Housing** (Nationwide UK House Price Index Q4 Annual % Change) | `1953–2025` (`1928–1952: null`) | 73 | Nationwide Building Society House Price Index (historical series starts Q4 1952) |
-| `inflation` | **UK Inflation** (ONS Composite Price Index `1928–1988` & ONS Headline CPI `1989–2025`) | `1928–2025` | 98 | UK Office for National Statistics (ONS Composite Price Index & CPI series `D7G7`) |
+| `ukEquity` | **UK Shares** (Broad-Market Annual Total Return) | `1970–2025` (`1928–1969: null`) | 56 | Historical UK Broad-Market Equity Total Return |
+| `govBonds` (`gilts`) | **UK 10-Year Gilts** (Synthetic 10Y Constant-Maturity Total Return %) | `1985–2025` (`1928–1984: null`) | 41 | Derived from Bank of England 10-Year Nominal Par Yield (`IUAMNPY`, **UK OGL v3.0**) |
+| `cashInterest` (`ukInterest`) | **UK Base Interest Rate** (Bank of England Official Bank Rate Annual Average %) | `1928–2025` | 98 | Bank of England (`baserate.xls` / `IUMABEDR`, **UK OGL v3.0**) |
+| `housing` (`ukHousing`) | **UK Housing** (HM Land Registry UK House Price Index Dec-to-Dec YoY %) | `1969–2025` (`1928–1968: null`) | 57 | HM Land Registry UK House Price Index (**UK OGL v3.0**) |
+| `inflation` | **UK Inflation** (ONS Composite Price Index `1928–1988` & ONS Headline CPI `1989–2025`) | `1928–2025` | 98 | UK Office for National Statistics (**UK OGL v3.0**) |
 
 ### United States (`us`) Regional Series
 
-| Series Key | Asset / Macro Series | Verified Coverage | Valid Years | Primary Sources & Cross-Checks |
+| Series Key | Asset / Macro Series | Verified Coverage | Valid Years | Primary Sources & License |
 | :--- | :--- | :---: | :---: | :--- |
-| `govBonds` (`usTreasuries`) | **US 10-Year Treasury Bonds** (Annual Total Return %) | `1928–2025` | 98 | NYU Stern (Prof. Aswath Damodaran `histretSP.html`, Jan 2026 update) |
-| `cashInterest` (`usTBill`) | **US 3-Month Treasury Bill** (Annual Average Rate %) | `1928–2025` | 98 | NYU Stern (Prof. Aswath Damodaran `histretSP.html`, Jan 2026 update) & Federal Reserve FRED |
-| `housing` (`usHousing`) | **US Housing** (S&P CoreLogic Case-Shiller U.S. National HPI / Shiller Historical Series Annual % Change) | `1928–2025` | 98 | NYU Stern (`histretSP.html`, Jan 2026 update) / Robert Shiller Historical US Home Price Index |
-| `inflation` | **US Inflation** (BLS CPI-U All Urban Consumers Annual Average % Change) | `1928–2025` | 98 | U.S. Bureau of Labor Statistics (BLS) via Federal Reserve Bank of Minneapolis (`consumer-price-index-1913-`) |
+| `govBonds` (`usTreasuries`) | **US 10-Year Treasury Bonds** (Constant-Maturity Annual Total Return %) | `1928–2025` | 98 | Federal Reserve / U.S. Treasury (**US Public Domain**) |
+| `cashInterest` (`usTBill`) | **US 3-Month Treasury Bill** (Annual Average Rate %) | `1928–2025` | 98 | Federal Reserve / U.S. Treasury (**US Public Domain**) |
+| `housing` (`usHousing`) | **US Housing** (FHFA U.S. House Price Index All-Transactions Q4 YoY %) | `1976–2025` (`1928–1975: null`) | 50 | Federal Housing Finance Agency (**US Public Domain**) |
+| `inflation` | **US Inflation** (BLS CPI-U All Urban Consumers Annual Average % Change) | `1928–2025` | 98 | U.S. Bureau of Labor Statistics (**US Public Domain**) |
+
+> **Reproducible Refresh**: Run `python3 scripts/update-open-gov-data.py` to re-fetch and recompute UK Housing (HM Land Registry), UK 10Y Gilts (Bank of England), US Housing (FHFA), and Gold/Silver/Platinum (World Bank Pink Sheet) directly from official government/IGO endpoints.
 
 ### How Missing (`null`) Pre-Benchmark Years Are Handled
 

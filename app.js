@@ -603,9 +603,9 @@
         `;
       } else if (state.historicalMode === 'commodities_crypto') {
         legendEl.innerHTML = `
-          <div class="legend-item"><span class="dot dot-amber"></span>Gold Bullion (1928–2025)</div>
-          <div class="legend-item"><span class="dot dot-silver"></span>Silver Bullion (1969–2025)</div>
-          <div class="legend-item"><span class="dot dot-cyan"></span>Platinum (1972–2025)</div>
+          <div class="legend-item"><span class="dot dot-amber"></span>Gold Bullion (World Bank • 1961–2025)</div>
+          <div class="legend-item"><span class="dot dot-silver"></span>Silver Bullion (World Bank • 1961–2025)</div>
+          <div class="legend-item"><span class="dot dot-cyan"></span>Platinum (World Bank • 1961–2025)</div>
           <div class="legend-item"><span class="dot dot-pink"></span>Crypto / Bitcoin (2011–2025 • ▲ indicates &gt;200% peak)</div>
         `;
       }

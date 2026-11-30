@@ -116,3 +116,11 @@ npx serve .
 2. Under **Build and deployment → Source**, choose **Deploy from a branch**, select **`main`** and **`/ (root)`**, and click **Save**.
 3. Share the resulting HTTPS URL (e.g., `https://miles192.github.io/can-i-retire/`). Visitors on iOS, Android, Windows, or macOS can use it immediately in their browser or tap **Add to Home Screen / Install App** to install it as an offline standalone app.
 
+## Data Attribution & Non-Affiliation Notice
+
+- **UK Public Sector Information (UK OGL v3.0)**: Contains public sector information from the Office for National Statistics (ONS CPI), Bank of England (Official Bank Rate & 10-Year Nominal Par Gilt Yield `IUAMNPY`), and HM Land Registry (UK House Price Index), licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+- **US Public-Domain Data**: US inflation (BLS CPI-U), US Treasury rates (Federal Reserve / U.S. Treasury), and US Housing (FHFA House Price Index) are US federal government public-domain works. *This product uses FHFA data but is neither endorsed nor certified by FHFA.*
+- **Precious Metals (CC BY 4.0)**: Historical Gold, Silver, and Platinum annual returns (1961–2025) are derived from World Bank Commodity Price Data ("The Pink Sheet"), licensed under [Creative Commons Attribution 4.0 (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/). This is an adaptation of an original work by The World Bank; views and results are solely those of this application and are not endorsed by The World Bank.
+- **Non-Affiliation**: *Can I Retire* is an independent project and is not affiliated with, sponsored by, or endorsed by any government agency, statistical body, index provider, or financial institution.
+
+

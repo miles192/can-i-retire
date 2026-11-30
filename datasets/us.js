@@ -24,11 +24,11 @@
     equityMarkets: [
       {
         key: 'usEquity',
-        label: 'US Shares (S&P 500)',
+        label: 'US Shares (Large-Cap)',
         shortLabel: 'US',
-        tableLabel: '↳ US Shares (S&P 500 • USD)',
-        chartLabel: 'US Shares (S&P 500)',
-        legendLabel: 'US Shares (S&P 500 Total Return • 1928–2025)',
+        tableLabel: '↳ US Shares (Large-Cap • USD)',
+        chartLabel: 'US Shares (Large-Cap)',
+        legendLabel: 'US Large-Cap Shares (Total Return • 1928–2025)',
         modalHeader: 'US Shares (%)',
         csvHeader: 'usEquity',
         color: '#38bdf8',
@@ -40,11 +40,11 @@
       },
       {
         key: 'globalEquity',
-        label: 'Global Shares (MSCI World)',
+        label: 'Global Shares (Developed Markets)',
         shortLabel: 'GL',
-        tableLabel: '↳ Global Shares (MSCI World • USD)',
-        chartLabel: 'Global Shares (MSCI World)',
-        legendLabel: 'Global Shares (MSCI World Total Return • 1970–2025)',
+        tableLabel: '↳ Global Shares (Developed • USD)',
+        chartLabel: 'Global Shares (Developed Markets)',
+        legendLabel: 'Global Developed Shares (Total Return • 1970–2025)',
         modalHeader: 'Global Shares (%)',
         csvHeader: 'globalEquity',
         color: '#a78bfa',
@@ -62,7 +62,7 @@
         shortLabel: 'US Treasuries',
         tableLabel: 'US 10Y Treasuries (USD)',
         chartLabel: 'US 10Y Treasury Total Return',
-        legendLabel: 'US 10Y Treasury Total Return (NYU Stern • 1928–2025)',
+        legendLabel: 'US 10Y Treasury Total Return (1928–2025)',
         modalHeader: 'US 10Y Bonds (%)',
         csvHeader: 'usTreasuries',
         clamp: [-35, 55],
@@ -73,7 +73,7 @@
         shortLabel: 'US T-Bills',
         tableLabel: 'US 3-Month T-Bill Rate (USD)',
         chartLabel: 'US 3-Month T-Bill Rate',
-        legendLabel: 'US 3-Month T-Bill Rate (NYU Stern / FRED • 1928–2025)',
+        legendLabel: 'US 3-Month T-Bill Rate (1928–2025)',
         modalHeader: 'US T-Bill (%)',
         csvHeader: 'usTBill',
         clamp: [0, 20],
@@ -86,7 +86,7 @@
         tableLabelPrefix: 'US Housing',
         currencyTag: 'USD',
         chartLabel: 'US Housing Appreciation',
-        legendLabel: 'US Housing (Case-Shiller HPI • 1928–2025)',
+        legendLabel: 'US Housing (National Home Price Index • 1928–2025)',
         modalHeader: 'US Housing (%)',
         csvHeader: 'usHousing',
         clamp: [-35, 45],
@@ -253,7 +253,7 @@
         id: 'stagflation70s',
         pillLabel: '🔥 1970s US Stagflation',
         name: '1970s US Stagflation Sequence',
-        description: 'Replays the actual 1973–1977 US stagflation shock (6.2%–11.1% US CPI, -14.3% & -25.9% S&P 500 crashes, elevated T-Bill rates, and gold surges) in years 1–5 of retirement.',
+        description: 'Replays the actual 1973–1977 US stagflation shock (6.2%–11.1% US CPI, -14.3% & -25.9% US equity crashes, elevated T-Bill rates, and gold surges) in years 1–5 of retirement.',
         applyShock: (yearIdx, sample) => {
           const shockYears = [
             { usEquity: -14.31, globalEquity: -14.51, govBonds: 3.66, cashInterest: 7.04, housing: 3.42, gold: 73.0, silver: 60.3, platinum: 26.1, crypto: -45.0, inflation: 6.2 },
@@ -272,7 +272,7 @@
         id: 'gfc2008',
         pillLabel: '📉 2008 GFC + ZIRP Decade',
         name: '2008 US GFC + ZIRP Decade',
-        description: 'Year 1–2 severe equity & US housing crash (-36.6% S&P 500, -40.3% Global equities, -12.0% US Case-Shiller housing, +20.1% Treasuries) followed by near-zero T-Bill rates.',
+        description: 'Year 1–2 severe equity & US housing crash (-36.6% US equities, -40.3% Global equities, -12.0% US housing, +20.1% Treasuries) followed by near-zero T-Bill rates.',
         applyShock: (yearIdx, sample) => {
           if (yearIdx === 0) {
             return {
@@ -313,7 +313,7 @@
         id: 'year1Crash',
         pillLabel: '⚡ 2022 Stock & Bond Shock',
         name: '2022-Style Stock & Treasury Shock',
-        description: 'Simulates a simultaneous -18.0% S&P 500 drop, -17.8% US 10Y Treasury crash, -64.4% crypto crash, and +8.0% US CPI inflation in Year 1.',
+        description: 'Simulates a simultaneous -18.0% US equity drop, -17.8% US 10Y Treasury crash, -64.4% crypto crash, and +8.0% US CPI inflation in Year 1.',
         applyShock: (yearIdx, sample) => {
           if (yearIdx === 0) {
             return {

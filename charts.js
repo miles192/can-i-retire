@@ -439,9 +439,9 @@ class ForecasterCharts {
 
       if (viewMode === 'equities') {
         const mkts = this.plugin?.equityMarkets || [
-          { key: 'usEquity', chartLabel: 'US Shares (S&P 500)', color: '#38bdf8' },
-          { key: 'ukEquity', chartLabel: 'UK Shares (FTSE)', color: '#34d399' },
-          { key: 'globalEquity', chartLabel: 'Global Shares (MSCI World)', color: '#a78bfa' }
+          { key: 'usEquity', chartLabel: 'US Shares (Large-Cap)', color: '#38bdf8' },
+          { key: 'ukEquity', chartLabel: 'UK Shares (Broad Market)', color: '#34d399' },
+          { key: 'globalEquity', chartLabel: 'Global Shares (Developed Markets)', color: '#a78bfa' }
         ];
         seriesDefs = mkts.map(m => ({
           key: m.key,

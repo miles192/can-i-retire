@@ -114,3 +114,10 @@ npx serve .
 2. Under **Build and deployment → Source**, choose **Deploy from a branch**, select **`main`** and **`/ (root)`**, and click **Save**.
 3. Share the resulting HTTPS URL (e.g., `https://miles192.github.io/can-i-retire/`). Visitors on iOS, Android, Windows, or macOS can use it immediately in their browser or tap **Add to Home Screen / Install App** to install it as an offline standalone app.
 
+## Data Attribution & Trademark Notice
+
+- **UK Public Sector Information**: Contains public sector information (ONS CPI, Bank of England Official Bank Rate) licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+- **US Public & Academic Data**: US inflation and Treasury series are derived from public-domain U.S. Bureau of Labor Statistics (BLS) CPI-U data (via Federal Reserve Bank of Minneapolis), Federal Reserve data, and NYU Stern (Prof. Aswath Damodaran) historical return compilations.
+- **Trademarks & Non-Affiliation**: All index and benchmark names (including S&P 500, MSCI World, FTSE, Case-Shiller, Nationwide, and LBMA) are trademarks of their respective owners and are used strictly for descriptive and educational reference. This project is not affiliated with, sponsored by, or endorsed by any index provider.
+
+
